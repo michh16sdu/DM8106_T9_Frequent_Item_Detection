@@ -1,0 +1,33 @@
+"""All experiment settings in one place. Edit here, or override on the command line."""
+
+CONFIG = {
+    # --- data ---
+    "csv_path": r"C:\Users\Zup\Documents\UNI\Kand\Massive Datamining\Dataset\chess_games.csv",
+    # Columns kept by prepare_stream.py. "Player" is not stored: it is built from White + Black.
+    "prepare_columns": ["Opening", "ECO", "Event", "WhiteElo", "White", "Black"],
+    "stream_path": "data/chess_sorted.parquet",  # time-sorted stream (made by prepare_stream.py)
+    "column": "Opening",          # column whose values form the stream
+    "max_rows": 0,                # prefix of the stream to use (0 = whole stream)
+    "stream_mode": "disk",        # "disk": read item by item, never stored | "memory": load all first
+
+    # --- algorithm ---
+    "algorithm": "exact",         # algorithm for run_experiment.py (see t9.algorithms.make_factory)
+    "memory_limit_bytes": None,   # budget in bytes for approximate methods (ignored by "exact")
+    "algorithm_options": {"depth": 4, "candidates": 100},  # sketches: rows d, top-k candidates k'
+
+    # --- compare_algorithms.py: sweep over these ---
+    "algorithms": ["exact", "misra_gries", "space_saving", "count_sketch",
+                   "reservoir", "ds_frequent", "ds_count_min", "pp_heavy_hitters"],
+    "budgets_bytes": [64, 128, 256, 512, 1_024, 2_048, 4_096, 16_384, 65_536],
+    "run_spark": False,           # also run Spark freqItems / countMinSketch (JVM, slow start)
+    "profile": False,             # also write a cProfile report per run (results/profiles/)
+
+    # --- evaluation ---
+    "top_k": 10,
+    "repeats": 3,                 # timed passes
+    "measure_memory": True,       # extra tracemalloc/RSS pass
+    "seed": 0,
+
+    # --- output ---
+    "results_path": "results/runs.jsonl",
+}

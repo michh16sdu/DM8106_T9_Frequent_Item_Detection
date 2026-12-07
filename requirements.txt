@@ -1,0 +1,9 @@
+numpy
+pandas
+pyarrow
+psutil
+pytest
+matplotlib
+datasketches
+pyprobables
+pyspark
