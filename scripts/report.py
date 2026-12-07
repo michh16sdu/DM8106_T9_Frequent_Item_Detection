@@ -8,7 +8,8 @@ several columns; the latest run of every column is used.
 Writes results/report.md and two figures in results/figures/:
   quality.png     recall@k (top row) and count accuracy, 1 - relative count error (bottom
                   row), against memory budget, one panel column per stream column
-  throughput.png  items/second against budget, averaged over the columns
+  throughput.png  items/second against budget, one panel per stream column
+Both mark the budget from which the exact counter fits in memory (dotted vertical line).
 Reads only the saved rows, so it can be rerun without repeating the experiments.
 """
 import json
@@ -101,8 +102,27 @@ def draw_lines(ax, rows, algorithms, styles, key, transform=lambda v: v):
     ax.grid(alpha=.3)
 
 
-def plot_quality(runs, algorithms, styles):
-    """Grid: one panel column per stream column; recall on top, count error below."""
+def exact_row(rows):
+    return next((r for r in rows if r["algorithm"] == "exact"), None)
+
+
+def mark_exact_fits(axes, exact_bytes, speed=None):
+    """Vertical dotted line at the budget where the exact counter first fits in memory.
+
+    With a speed, the exact baseline is drawn as a horizontal line only from that
+    budget on: below it, exact cannot run within the budget.
+    """
+    for ax in axes:
+        ax.axvline(exact_bytes, color="black", linestyle=":", linewidth=1)
+        low, high = ax.get_xlim()
+        ax.set_xlim(min(low, exact_bytes / 1.3), max(high, exact_bytes * 1.3))
+        if speed is not None:
+            ax.hlines(speed, exact_bytes, ax.get_xlim()[1], color="black", linestyle=":",
+                      linewidth=1.5, label="exact (when it fits)")
+
+
+def plot_quality(all_runs, runs, algorithms, styles):
+    """Grid: one panel column per stream column; recall on top, count accuracy below."""
     fig, axes = plt.subplots(2, len(runs), figsize=(max(3.6 * len(runs), 8), 6.4),
                              sharex=True, squeeze=False)
     for j, (column, rows) in enumerate(runs.items()):
@@ -118,37 +138,34 @@ def plot_quality(runs, algorithms, styles):
         if j == 0:
             top.set_ylabel("recall@k")
             bottom.set_ylabel("count accuracy of top-k (1 - rel. error)")
+        exact = exact_row(all_runs[column])
+        if exact:
+            mark_exact_fits([top, bottom], exact["model_bytes"])
     handles, labels = axes[0][0].get_legend_handles_labels()
+    handles.append(plt.Line2D([], [], color="black", linestyle=":"))
+    labels.append("exact fits in memory from here")
     fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 5), fontsize=7)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.savefig(FIGURES / "quality.png", dpi=150)
     plt.close(fig)
 
 
-def plot_throughput(runs, algorithms, styles):
-    """Items/second against budget, averaged over the columns, exact as dotted line."""
-    all_rows = [r for rows in runs.values() for r in rows]
-
-    def mean_speed(algorithm, budget=None):
-        speeds = [r["items_s"] for r in all_rows
-                  if r["algorithm"] == algorithm and (budget is None or r["budget"] == budget)]
-        return sum(speeds) / len(speeds) if speeds else None
-
-    fig, ax = plt.subplots(figsize=(6.5, 4))
-    for algorithm in algorithms:
-        budgets = sorted({r["budget"] for r in all_rows if r["algorithm"] == algorithm})
-        ax.plot(budgets, [mean_speed(algorithm, b) for b in budgets], label=algorithm,
-                markersize=4, **styles[algorithm])
-    exact = mean_speed("exact")
-    if exact:
-        ax.axhline(exact, color="gray", linestyle=":", label="exact")
-    ax.set_xscale("log", base=2)
-    ax.set_yscale("log")
-    ax.set_xlabel("memory budget (bytes)")
-    ax.set_ylabel("items / second (mean over columns)")
-    ax.grid(alpha=.3)
-    ax.legend(fontsize=7)
-    fig.tight_layout()
+def plot_throughput(all_runs, runs, algorithms, styles):
+    """Items/second against budget, one panel per column; exact only where it fits."""
+    fig, axes = plt.subplots(1, len(runs), figsize=(max(3.6 * len(runs), 8), 4),
+                             sharex=True, sharey=True, squeeze=False)
+    for ax, (column, rows) in zip(axes[0], runs.items()):
+        draw_lines(ax, rows, algorithms, styles, "items_s")
+        ax.set_yscale("log")
+        ax.set_title(column, fontsize=9)
+        ax.set_xlabel("memory budget (bytes)")
+        exact = exact_row(all_runs[column])
+        if exact:
+            mark_exact_fits([ax], exact["model_bytes"], speed=exact["items_s"])
+    axes[0][0].set_ylabel("items / second")
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=min(len(labels), 5), fontsize=7)
+    fig.tight_layout(rect=(0, 0.18, 1, 1))
     fig.savefig(FIGURES / "throughput.png", dpi=150)
     plt.close(fig)
 
@@ -183,8 +200,8 @@ def main():
                                "items_s", lambda v: f"{v:,.0f}")]
     (RESULTS / "report.md").write_text("\n".join(report) + "\n", encoding="utf-8")
 
-    plot_quality(approx_runs, algorithms, styles)
-    plot_throughput(runs, algorithms, styles)
+    plot_quality(runs, approx_runs, algorithms, styles)
+    plot_throughput(runs, approx_runs, algorithms, styles)
     print("wrote results/report.md, figures/quality.png, figures/throughput.png")
 
 
