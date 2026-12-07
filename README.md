@@ -82,8 +82,8 @@ slowest because Count Sketch is pure Python.
 | Console table | `compare_algorithms.py` | Markdown table of every algorithm × budget. |
 | `results/compare.jsonl` | `compare_algorithms.py` | One run header (config, environment) followed by one row per algorithm × budget. |
 | `results/report.md` | `report.py` | Per column: a full table and pivot tables of recall@k, relative count error and throughput by budget. |
-| `results/figures/quality.png` | `report.py` | Grid with one panel per column: recall@k (top row) and count accuracy, 1 − relative error (bottom row), against memory budget. Up is better. |
-| `results/figures/throughput.png` | `report.py` | Items per second against budget, averaged over the columns, with the exact baseline as a dotted line. |
+| `results/figures/quality.png` | `report.py` | Grid with one panel per column: recall@k (top row) and count accuracy, 1 − relative error (bottom row), against memory budget. Up is better. A dotted vertical line marks the budget from which the exact counter fits in memory. |
+| `results/figures/throughput.png` | `report.py` | Items per second against budget, one panel per column. The exact baseline is drawn as a dotted line only from the budget at which it fits in memory. |
 | `results/column_analysis.md` | `analyze_columns.py` | Per column: number of distinct values, top-1 and top-k share, fitted Zipf exponent and normalised entropy. |
 | `results/figures/column_panels.png` | `analyze_columns.py` | Rank (x) against occurrences (y) for every column, to show which have a meaningful top-k. |
 | `results/column_counts.json` | `analyze_columns.py` | Cache of the value counts, so the 7 GB CSV is only scanned once. |
