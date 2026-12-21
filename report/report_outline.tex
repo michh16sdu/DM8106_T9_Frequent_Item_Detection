@@ -1,0 +1,109 @@
+\documentclass[sigconf]{acmart}
+
+\settopmatter{printacmref=false}
+\setcopyright{none}
+\acmConference[]{}{}{}
+\acmDOI{}
+\acmISBN{}
+\acmYear{}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+% Red marker for unfinished content; delete every \todo before submitting.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{TODO:} #1}}
+
+\begin{document}
+
+\title{T9 - Frequent Item Detection in Streams}
+
+\author{Kicki Rohde-Aagaard - kiroh22@student.sdu.dk \and Mathias Nick Ziadmanesh - mazia23@student.sdu.dk \and Michael Hangaard Hansen - michh16@student.sdu.dk}
+\affiliation{\institution{DM8106 Mining Massive Datasets} \country{Denmark}}
+
+\begin{abstract}
+\todo{4-5 sentences: problem, algorithms and budgets compared, data, main findings (which method wins at which budget, exact-counter break-even, speed vs.\ implementation), repository version.}
+\end{abstract}
+
+\maketitle
+
+% Page budget: 4-6 pages of main text excluding references. Move extras to the appendix.
+
+\section{Introduction}
+\todo{Why exact counting fails on streams; the problem we study (top-$k$ frequent items under a fixed memory budget); the four research questions; one-paragraph summary of contributions.}
+
+\subsection{Research Questions}
+\todo{RQ1-RQ4 from the proposal, restated in one line each, and where in the report each is answered. Mention that the primary task was narrowed to top-$k$ and that drift was not covered (if still true).}
+
+\section{Datasets}
+\todo{Source (Lichess games), size ($N$ = 3.4M rows, 6.8M for Player), preparation script, time ordering, and a note on any filtering.}
+
+\subsection{Stream Columns}
+\todo{Table: column, distinct items, skew. Opening (2.8k), Event (8.5k), WhiteElo (1.1k, flat, ties), Player (97k, derived from White + Black). One line on why each was chosen.}
+
+\subsection{Skew Analysis}
+\todo{Figure \texttt{column\_panels.png}: rank-frequency plot per column; explain how skew predicts the difficulty of top-$k$.}
+
+\section{Algorithms}
+\todo{One line of intro: families, and why these were chosen (different families, at least four, library vs.\ own code).}
+
+\subsection{Exact Baseline}
+\todo{Dictionary count; memory grows with distinct items; used as ground truth.}
+
+\subsection{Counter-Based Methods: Misra-Gries and Space-Saving}
+\todo{Idea, parameter $k$ (counters), guarantee error $\le N/k$, per-item cost, small schematic/example.}
+
+\subsection{Sketch-Based Methods: Count Sketch and Count-Min}
+\todo{Idea, parameters (depth, width), estimator (median vs.\ min), error bound, why a candidate list is needed for top-$k$ and its cost.}
+
+\subsection{Sampling: Reservoir Sampling}
+\todo{Idea, parameter $s$, scaling by $N/s$, weakness for rare items.}
+
+\subsection{Library Implementations}
+\todo{DataSketches (\texttt{ds\_frequent}, \texttt{ds\_count\_min}) and pyprobables (\texttt{pp\_heavy\_hitters}); how they differ from our own versions (e.g., purge by median, power-of-two table size); why \texttt{pp\_heavy\_hitters} is Opening-only.}
+
+\subsection{Complexity Summary}
+\todo{Table: method, update time, memory, error guarantee, top-$k$ support.}
+
+\section{Expected Computational Bottlenecks}
+\todo{Per method: hashing, dictionary lookups and decrements, candidate maintenance, Python interpreter overhead, cache misses. State these as hypotheses that the results section confirms or refutes.}
+
+\section{Experimental Setup}
+\subsection{Memory Budget Model}
+\todo{Define the budget as logical state size (byte sizes per item/counter/cell), how parameters are derived from a byte budget, candidate-list cost charged to sketches, budget range per column (extra larger budgets for Event/Player/Opening).}
+
+\subsection{Metrics}
+\todo{recall@$k$, precision@$k$, count accuracy ($1-$ relative error) over the true top-$k$; throughput from wall-clock time; note that recall ignores order and counts.}
+
+\subsection{Protocol and Reproducibility}
+\todo{$k=10$, 3 repeats with seeds $0,1,2$, mean over seeds, timing pass separate from memory pass, preloaded stream, hardware and library versions, failure handling, exact repository version/commit.}
+
+\section{Quality and Performance Results}
+\subsection{Top-$k$ Quality versus Memory}
+\todo{Figure \texttt{quality.png} (recall@$k$ and count accuracy, four columns). Explain: why recall reaches 1.0 before count accuracy (Misra-Gries undercounts), where the exact counter becomes feasible, which method needs least memory per column.}
+
+\subsection{Throughput}
+\todo{Figure \texttt{throughput.png}. Explain: Misra-Gries equals exact once the table holds every distinct item, Count Sketch cost is $O(\text{depth})$ hashes per item, compiled DataSketches versus pure Python.}
+
+\subsection{Effect of Skew and Number of Distinct Items}
+\todo{Compare columns: flat WhiteElo (ties, no meaningful top-$k$) versus skewed Opening; Player with many distinct items needs more memory.}
+
+\subsection{Actual versus Modeled Memory}
+\todo{tracemalloc column: Python overhead on pure-Python methods, C++ allocations invisible for DataSketches; budget is theoretical, tracemalloc is a sanity check.}
+
+\section{Scalability Analysis}
+\todo{Required by the assessment. Vary $N$ (prefix lengths of the stream) and budget; plot runtime, memory and quality versus $N$. Not yet run: decide the sizes and add the experiment.}
+
+\section{Discussion and Limitations}
+\todo{Which method under a strict memory budget, per-method trade-offs, comparison of implementations is not purely algorithmic, single machine, real stream versus synthetic, logical-memory assumption, no drift analysis, Spark left out (explain why), \texttt{pp\_heavy\_hitters} too slow for large columns, what we would add with more time.}
+
+\section{Conclusion}
+\todo{Answer RQ1-RQ4 in a few sentences each and give the practical recommendation.}
+
+\nocite{*} % TODO: remove once the entries are cited with \cite
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\appendix
+\section{Supplementary Material}
+\todo{Full result tables per column, extra figures (e.g., per-column quality plots), parameter values per budget, and the environment and library versions.}
+\\\todo{AI Declaration}
+\end{document}
