@@ -38,13 +38,13 @@ override any simple (number, text, true/false) entry on the command line, e.g.
 | `algorithm` | Algorithm for `run_experiment.py`: `exact`, `misra_gries`, `space_saving`, `count_sketch`, `reservoir`, `ds_frequent`, `ds_count_min`, `pp_heavy_hitters`. |
 | `memory_limit_bytes` | Memory budget of the approximation algorithm (ignored by `exact`). |
 | `algorithm_options` | Sketch settings: `depth` (rows) and `candidates` (size of the top-k candidate heap). |
-| `algorithms`, `budgets_bytes` | The algorithms and budgets that `compare_algorithms.py` sweeps over. |
+| `algorithms`, `budgets_bytes`, `extra_budgets_bytes` | The algorithms and budgets that `compare_algorithms.py` sweeps over; the extra budgets (per column) are added for columns whose exact counter needs more memory. |
 | `run_spark` | Also run Spark `freqItems` and `countMinSketch` (slow JVM start-up). |
 | `profile` | Also write a cProfile report for each run. |
 | `top_k` | k of the top-k task. |
-| `repeats` | Number of timed passes. |
+| `repeats` | Number of timed passes. Each pass of a randomised algorithm uses its own seed (`seed` + pass index); quality is averaged over the passes (std in `recall_std`, `rel_err_std`). |
 | `measure_memory` | Add an extra pass that measures memory (tracemalloc and process RSS). |
-| `seed` | Seed for all randomness (hashes, sampling), so runs are reproducible. |
+| `seed` | First seed; repeat i uses `seed + i`, so runs are reproducible. |
 | `results_path` | Where `run_experiment.py` appends its results. |
 
 ### 3. Run
@@ -63,14 +63,13 @@ python scripts/compare_algorithms.py --column Event
 # Generate tables and figures from the saved comparison runs
 python scripts/report.py
 
-# Plot for which columns have a skewed (Zipf-like) distribution?
+# Plot for which columns have a skewed (Zipf-like) distribution
 python scripts/analyze_columns.py
 ```
 
 `compare_algorithms.py` appends to `results/compare.jsonl`, so run it once per column and
-then run `report.py` once; the report uses the latest run of each column. A full run with
-Spark over 3.4M items takes roughly 15–20 minutes per column, and `Player` (6.8M items) is the
-slowest because Count Sketch is pure Python.
+then run `report.py` once; the report uses the latest run of each column. A full run with over 3.4M items takes roughly 30-40 minutes per column (without spark and pp_heavy_hitters), `Player` with 6.8M items being the slowest. A full sweep comparison including the memory tracking pass (without spark and pp_heavy_hitters) will take somewhere around 150 minutes depending on the specs, Leaving out the memory pass should save a lot of time if the tracemalloc output isn't needed.
+
 
 ## Outputs
 
@@ -134,7 +133,7 @@ Every algorithm has the same interface (`base.py`): `update(item)` for each stre
 | `reservoir.py` | Reservoir sampling | own |
 | `candidates.py` | `CandidateSet`: bounded set of the best sketch estimates, since a sketch cannot list items | own |
 | `library_algorithms.py` | `ds_frequent` (frequent-items sketch), `ds_count_min` (Count-Min + candidate set) | Apache DataSketches library |
-| `library_algorithms.py` | `pp_heavy_hitters` (Count-Min + top-k list) | pyprobables library |
+| `library_algorithms.py` | `pp_heavy_hitters` (Count-Min + top-k list; run on Opening only, since it is too slow for the larger columns) | pyprobables library |
 | `__init__.py` | `make_factory`: builds an algorithm from its name, a budget and the options | |
 
 `ds_frequent` and our own `misra_gries` are the same family (counter summaries) but not

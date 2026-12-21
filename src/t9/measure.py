@@ -177,25 +177,35 @@ def run_profile(factory, stream, *, chunked=False, top_n=15, out_path=None):
 
 
 def measure(factory, stream, *, chunked=False, budget_bytes=None, name=None,
-            repeats=1, memory=True):
+            repeats=1, memory=True, on_pass=None):
     """Full measurement: `repeats` timed passes plus one memory pass.
 
     Returns (algorithm from the last timed pass, list of RunResult).
     Timed results hold time/throughput; the memory pass is merged into the last
-    result so each repeat row stays one flat record. Randomised algorithms
-    should take their seed from the factory (e.g. seed + repeat index).
+    result so each repeat row stays one flat record.
+
+    A factory marked `seeded` (see make_factory) is called with the repeat index,
+    so every repeat gets its own seed. on_pass(algo, result) is called after each
+    timed pass, e.g. to score the quality of every seed.
     """
+    seeded = getattr(factory, "seeded", False)
+
+    def build_for(repeat):
+        return (lambda: factory(repeat)) if seeded else factory
+
     # Step 1: timed passes, with no tracing so the numbers are not distorted.
     results = []
     algo = None
-    for _ in range(repeats):
-        algo, res = run_timed(factory, stream, chunked=chunked,
+    for repeat in range(repeats):
+        algo, res = run_timed(build_for(repeat), stream, chunked=chunked,
                               budget_bytes=budget_bytes, name=name)
         results.append(res)
+        if on_pass:
+            on_pass(algo, res)
 
     # Step 2: one extra pass under tracemalloc/RSS; only its memory fields are kept.
     if memory:
-        _, mem = run_memory(factory, stream, chunked=chunked, name=name)
+        _, mem = run_memory(build_for(0), stream, chunked=chunked, name=name)
         last = results[-1]
         last.tracemalloc_peak_bytes = mem.tracemalloc_peak_bytes
         last.rss_baseline_bytes = mem.rss_baseline_bytes
