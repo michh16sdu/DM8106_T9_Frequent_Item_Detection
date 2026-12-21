@@ -39,9 +39,14 @@ def make_factory(name, memory_limit_bytes=None, options=None, seed=0):
     opts = options or {}
     kwargs = {"depth": opts.get("depth", 4), "candidates": opts.get("candidates", 100)}
     params = params_for_budget(name, memory_limit_bytes, **kwargs).values
-    if name in SEEDED:
-        params["seed"] = seed   # randomised algorithms get the experiment seed
-    return lambda: CLASSES[name](**params)
+    if name not in SEEDED:
+        return lambda: CLASSES[name](**params)
+
+    # Randomised algorithms: repeat i uses seed + i, so repeats differ but stay reproducible.
+    def build(repeat=0):
+        return CLASSES[name](**params, seed=seed + repeat)
+    build.seeded = True   # tells measure() to pass the repeat index
+    return build
 
 
 __all__ = ["TopKAlgorithm", "ExactCounter", "REGISTRY", "CLASSES", "make_factory"]

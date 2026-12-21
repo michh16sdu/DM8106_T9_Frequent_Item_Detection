@@ -53,13 +53,51 @@ def compute_ground_truth(stream):
     return algo.topk(len(algo.counts)), results[0]
 
 
+def budgets_for(cfg):
+    """The shared budget list plus any extra, larger budgets configured for this column."""
+    return cfg["budgets_bytes"] + cfg["extra_budgets_bytes"].get(cfg["column"], [])
+
+
+def record_failure(log, cfg, name, budget, error):
+    """A failed run is logged and skipped so it cannot abort the rest of the sweep."""
+    print(f"FAILED {name} @ {budget} B: {type(error).__name__}: {error}", flush=True)
+    log.write({"_error": f"{type(error).__name__}: {error}", "algorithm": name,
+               "budget": budget, "column": cfg["column"]})
+
+
+def run_one(cfg, stream, truth, distinct, name, budget, factory, params):
+    """Measure one algorithm at one budget; quality is scored for every repeat's seed."""
+    scores = []
+
+    def score_pass(algo, _result):
+        top = algo.topk(cfg["top_k"])
+        scores.append((precision_at_k(top, truth, cfg["top_k"]),
+                       recall_at_k(top, truth, cfg["top_k"]),
+                       relative_count_error(top, truth, cfg["top_k"])))
+
+    _, results = measure(factory, stream, repeats=cfg["repeats"],
+                         memory=cfg["measure_memory"], budget_bytes=budget,
+                         name=name, on_pass=score_pass)
+    precisions, recalls, errors = zip(*scores)
+    row = make_row(cfg, stream, distinct, name, budget, params,
+                   statistics.mean(r.wall_s for r in results),
+                   model_bytes=results[-1].model_size_bytes,
+                   tracemalloc_peak=results[-1].tracemalloc_peak_bytes,
+                   precision=statistics.mean(precisions),
+                   recall=statistics.mean(recalls), rel_err=statistics.mean(errors))
+    row["recall_std"] = statistics.pstdev(recalls)
+    row["rel_err_std"] = statistics.pstdev(errors)
+    row["seeds"] = len(scores)
+    return row
+
+
 def run_per_update_algorithms(cfg, stream, truth, distinct, log):
     """Every algorithm x budget in the config, run one item at a time."""
     rows = []
     for name in cfg["algorithms"]:
         if name == "exact":
             continue   # the exact baseline row is added separately
-        for budget in cfg["budgets_bytes"]:
+        for budget in budgets_for(cfg):
             options = cfg["algorithm_options"]
             try:
                 factory = make_factory(name, budget, options, cfg["seed"])
@@ -68,18 +106,16 @@ def run_per_update_algorithms(cfg, stream, truth, distinct, log):
                 print(f"skip {name} @ {budget} B: {e}")   # budget too small for this method
                 continue
 
-            algo, results = measure(factory, stream, repeats=cfg["repeats"],
-                                    memory=cfg["measure_memory"], budget_bytes=budget, name=name)
-            mean_wall = statistics.mean(r.wall_s for r in results)
-            row = make_row(cfg, stream, distinct, name, budget, params, mean_wall,
-                           reported=algo.topk(cfg["top_k"]), truth=truth,
-                           model_bytes=results[-1].model_size_bytes,
-                           tracemalloc_peak=results[-1].tracemalloc_peak_bytes)
+            try:
+                row = run_one(cfg, stream, truth, distinct, name, budget, factory, params)
+                if cfg["profile"]:
+                    run_profile(factory, stream,
+                                out_path=f"results/profiles/{name}_{budget}.txt")
+            except Exception as e:   # one failing run must not abort the whole sweep
+                record_failure(log, cfg, name, budget, e)
+                continue
             rows.append(row)
             log.write(row)
-
-            if cfg["profile"]:
-                run_profile(factory, stream, out_path=f"results/profiles/{name}_{budget}.txt")
             print(f"done {name} @ {budget} B", flush=True)
     return rows
 
@@ -110,7 +146,7 @@ def run_spark_algorithms(cfg, stream, truth, distinct, log):
     df = spark_dataframe(spark, cfg)
     spark_freq_items(df, column, WARMUP_BUDGET)   # warm-up: JVM start and file cache
 
-    for budget in cfg["budgets_bytes"]:
+    for budget in budgets_for(cfg):
         # freqItems returns an unordered candidate set without counts, so it can only
         # be scored by set overlap: precision over all candidates, recall over the top-k.
         candidates, seconds = spark_freq_items(df, column, budget)
@@ -180,7 +216,10 @@ def main():
 
     # Step 3 (optional): Spark's built-in batch algorithms.
     if cfg["run_spark"]:
-        rows += run_spark_algorithms(cfg, stream, truth, distinct, log)
+        try:
+            rows += run_spark_algorithms(cfg, stream, truth, distinct, log)
+        except Exception as e:
+            record_failure(log, cfg, "spark", None, e)
 
     print_table(cfg, stream, distinct, rows)
 

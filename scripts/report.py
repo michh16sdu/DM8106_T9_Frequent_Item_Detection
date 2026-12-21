@@ -35,6 +35,8 @@ def load_latest_runs(path):
         entry = json.loads(line)
         if "_header" in entry:
             current = []
+        elif "_error" in entry:
+            continue   # failed runs are logged but not reported
         elif current is not None:
             current.append(entry)
             runs[entry["column"]] = current

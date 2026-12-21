@@ -17,16 +17,26 @@ CONFIG = {
 
     # --- compare_algorithms.py: sweep over these ---
     "algorithms": ["exact", "misra_gries", "space_saving", "count_sketch",
-                   "reservoir", "ds_frequent", "ds_count_min", "pp_heavy_hitters"],
+                   "reservoir", "ds_frequent", "ds_count_min"],
+    # "pp_heavy_hitters" is left out: pure Python at ~85k items/s (10x slower than our Count
+    # Sketch), too slow for the larger columns. It was run on Opening only, to document this.
     "budgets_bytes": [64, 128, 256, 512, 1_024, 2_048, 4_096, 16_384, 65_536],
+    # Larger budgets for the columns whose exact counter does not fit in 64 KiB (exact needs
+    # 16 B per distinct value: Event ~135 KB, Player ~1.5 MB). Opening gets a single extra
+    # point to show that exact is best once the memory is available.
+    "extra_budgets_bytes": {
+        "Opening": [131_072],
+        "Event": [262_144],
+        "Player": [262_144, 1_048_576, 2_097_152],
+    },
     "run_spark": False,           # also run Spark freqItems / countMinSketch (JVM, slow start)
     "profile": False,             # also write a cProfile report per run (results/profiles/)
 
     # --- evaluation ---
     "top_k": 10,
-    "repeats": 3,                 # timed passes
+    "repeats": 3,                 # timed passes; randomised algorithms use seed + pass index
     "measure_memory": True,       # extra tracemalloc/RSS pass
-    "seed": 0,
+    "seed": 0,                    # first seed; repeat i uses seed + i (reproducible)
 
     # --- output ---
     "results_path": "results/runs.jsonl",

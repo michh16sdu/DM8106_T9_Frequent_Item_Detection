@@ -68,6 +68,20 @@ def test_same_seed_is_reproducible():
     assert a == b
 
 
+def test_measure_gives_each_repeat_its_own_seed():
+    from t9.measure import measure
+    seeds = []
+
+    def factory(repeat):
+        seeds.append(repeat)
+        return make_factory("exact")()
+    factory.seeded = True
+    measure(factory, STREAM, repeats=3, memory=False)
+    assert seeds == [0, 1, 2]
+    assert make_factory("count_sketch", 16_384).seeded
+    assert not getattr(make_factory("exact"), "seeded", False)
+
+
 def test_ds_budget_matches_model():
     p = params_for_budget("ds_frequent", 5000)
     assert model_size_bytes("ds_frequent", **p.values) <= 5000

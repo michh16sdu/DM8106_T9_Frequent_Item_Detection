@@ -1,0 +1,105 @@
+Stream: column WhiteElo, N = 3,407,414, k = 10
+
+done misra_gries @ 64 B
+done misra_gries @ 128 B
+done misra_gries @ 256 B
+done misra_gries @ 512 B
+done misra_gries @ 1024 B
+done misra_gries @ 2048 B
+done misra_gries @ 4096 B
+done misra_gries @ 16384 B
+done misra_gries @ 65536 B
+done space_saving @ 64 B
+done space_saving @ 128 B
+done space_saving @ 256 B
+done space_saving @ 512 B
+done space_saving @ 1024 B
+done space_saving @ 2048 B
+done space_saving @ 4096 B
+done space_saving @ 16384 B
+done space_saving @ 65536 B
+skip count_sketch @ 64 B: 64 B is too small for count_sketch ({'depth': 4, 'width': -96, 'candidates': 100})
+skip count_sketch @ 128 B: 128 B is too small for count_sketch ({'depth': 4, 'width': -92, 'candidates': 100})
+skip count_sketch @ 256 B: 256 B is too small for count_sketch ({'depth': 4, 'width': -84, 'candidates': 100})
+skip count_sketch @ 512 B: 512 B is too small for count_sketch ({'depth': 4, 'width': -68, 'candidates': 100})
+skip count_sketch @ 1024 B: 1024 B is too small for count_sketch ({'depth': 4, 'width': -36, 'candidates': 100})
+done count_sketch @ 2048 B
+done count_sketch @ 4096 B
+done count_sketch @ 16384 B
+done count_sketch @ 65536 B
+done reservoir @ 64 B
+done reservoir @ 128 B
+done reservoir @ 256 B
+done reservoir @ 512 B
+done reservoir @ 1024 B
+done reservoir @ 2048 B
+done reservoir @ 4096 B
+done reservoir @ 16384 B
+done reservoir @ 65536 B
+skip ds_frequent @ 64 B: 64 B is too small for ds_frequent (min 128 B)
+done ds_frequent @ 128 B
+done ds_frequent @ 256 B
+done ds_frequent @ 512 B
+done ds_frequent @ 1024 B
+done ds_frequent @ 2048 B
+done ds_frequent @ 4096 B
+done ds_frequent @ 16384 B
+done ds_frequent @ 65536 B
+skip ds_count_min @ 64 B: 64 B is too small for ds_count_min ({'depth': 4, 'width': -48, 'candidates': 100})
+skip ds_count_min @ 128 B: 128 B is too small for ds_count_min ({'depth': 4, 'width': -46, 'candidates': 100})
+skip ds_count_min @ 256 B: 256 B is too small for ds_count_min ({'depth': 4, 'width': -42, 'candidates': 100})
+skip ds_count_min @ 512 B: 512 B is too small for ds_count_min ({'depth': 4, 'width': -34, 'candidates': 100})
+skip ds_count_min @ 1024 B: 1024 B is too small for ds_count_min ({'depth': 4, 'width': -18, 'candidates': 100})
+done ds_count_min @ 2048 B
+done ds_count_min @ 4096 B
+done ds_count_min @ 16384 B
+done ds_count_min @ 65536 B
+
+Column WhiteElo, N = 3,407,414, distinct = 1,144, top-10 quality vs exact
+
+| Algorithm | Budget | Params | Precision@k | Recall@k | Rel. count err | Wall s | Items/s | Model size | tracemalloc peak |
+|---|---|---|---|---|---|---|---|---|---|
+| exact | - | - | 1.000 | 1.000 | 0.000 | 0.37 | 9,334,713 | 18 KiB | - |
+| misra_gries | 64 B | {'k': 4} | 0.000 | 0.000 | 1.000 | 0.54 | 6,353,176 | 64 B | 6 KiB |
+| misra_gries | 128 B | {'k': 8} | 0.000 | 0.000 | 1.000 | 0.57 | 5,980,449 | 128 B | 6 KiB |
+| misra_gries | 256 B | {'k': 16} | 0.000 | 0.000 | 1.000 | 0.60 | 5,672,581 | 256 B | 7 KiB |
+| misra_gries | 512 B | {'k': 32} | 0.000 | 0.000 | 1.000 | 0.54 | 6,288,299 | 512 B | 7 KiB |
+| misra_gries | 1 KiB | {'k': 64} | 0.000 | 0.000 | 1.000 | 0.54 | 6,312,396 | 1 KiB | 8 KiB |
+| misra_gries | 2 KiB | {'k': 128} | 0.000 | 0.000 | 1.000 | 0.57 | 6,008,082 | 2 KiB | 14 KiB |
+| misra_gries | 4 KiB | {'k': 256} | 0.100 | 0.100 | 1.000 | 0.53 | 6,463,384 | 4 KiB | 30 KiB |
+| misra_gries | 16 KiB | {'k': 1024} | 1.000 | 1.000 | 0.001 | 0.33 | 10,437,110 | 16 KiB | 96 KiB |
+| misra_gries | 64 KiB | {'k': 4096} | 1.000 | 1.000 | 0.000 | 0.32 | 10,609,092 | 64 KiB | 48 KiB |
+| space_saving | 64 B | {'k': 2} | 0.000 | 0.000 | 1.000 | 1.24 | 2,738,209 | 48 B | 3 KiB |
+| space_saving | 128 B | {'k': 5} | 0.000 | 0.000 | 1.000 | 1.54 | 2,207,072 | 120 B | 3 KiB |
+| space_saving | 256 B | {'k': 10} | 0.000 | 0.000 | 1.000 | 1.68 | 2,033,641 | 240 B | 4 KiB |
+| space_saving | 512 B | {'k': 21} | 0.000 | 0.000 | 1.000 | 1.81 | 1,887,448 | 504 B | 7 KiB |
+| space_saving | 1 KiB | {'k': 42} | 0.000 | 0.000 | 1.000 | 1.96 | 1,741,808 | 1008 B | 13 KiB |
+| space_saving | 2 KiB | {'k': 85} | 0.000 | 0.000 | 1.000 | 2.14 | 1,591,560 | 2 KiB | 26 KiB |
+| space_saving | 4 KiB | {'k': 170} | 0.000 | 0.000 | 1.000 | 2.31 | 1,476,825 | 4 KiB | 58 KiB |
+| space_saving | 16 KiB | {'k': 682} | 1.000 | 1.000 | 0.000 | 0.96 | 3,562,959 | 16 KiB | 620 KiB |
+| space_saving | 64 KiB | {'k': 2730} | 1.000 | 1.000 | 0.000 | 0.90 | 3,805,307 | 64 KiB | 2,180 KiB |
+| count_sketch | 2 KiB | {'depth': 4, 'width': 28, 'candidates': 100} | 0.033 | 0.033 | 1.060 | 13.51 | 252,269 | 2 KiB | 95 KiB |
+| count_sketch | 4 KiB | {'depth': 4, 'width': 156, 'candidates': 100} | 0.033 | 0.033 | 1.006 | 13.81 | 246,751 | 4 KiB | 116 KiB |
+| count_sketch | 16 KiB | {'depth': 4, 'width': 924, 'candidates': 100} | 0.133 | 0.133 | 0.909 | 14.37 | 237,191 | 16 KiB | 188 KiB |
+| count_sketch | 64 KiB | {'depth': 4, 'width': 3996, 'candidates': 100} | 0.900 | 0.900 | 0.100 | 14.25 | 239,139 | 64 KiB | 312 KiB |
+| reservoir | 64 B | {'s': 8} | 0.000 | 0.000 | 1.000 | 0.82 | 4,168,376 | 64 B | 5 KiB |
+| reservoir | 128 B | {'s': 16} | 0.000 | 0.000 | 1.000 | 0.82 | 4,164,471 | 128 B | 5 KiB |
+| reservoir | 256 B | {'s': 32} | 0.033 | 0.033 | 1.220 | 0.82 | 4,166,697 | 256 B | 5 KiB |
+| reservoir | 512 B | {'s': 64} | 0.067 | 0.067 | 1.297 | 0.83 | 4,126,243 | 512 B | 5 KiB |
+| reservoir | 1 KiB | {'s': 128} | 0.033 | 0.033 | 1.076 | 0.82 | 4,147,582 | 1 KiB | 6 KiB |
+| reservoir | 2 KiB | {'s': 256} | 0.133 | 0.133 | 1.200 | 0.82 | 4,171,668 | 2 KiB | 7 KiB |
+| reservoir | 4 KiB | {'s': 512} | 0.067 | 0.067 | 1.011 | 0.84 | 4,053,579 | 4 KiB | 9 KiB |
+| reservoir | 16 KiB | {'s': 2048} | 0.067 | 0.067 | 1.006 | 0.84 | 4,067,119 | 16 KiB | 22 KiB |
+| reservoir | 64 KiB | {'s': 8192} | 0.233 | 0.233 | 0.830 | 0.84 | 4,060,462 | 64 KiB | 70 KiB |
+| ds_frequent | 128 B | {'lg_max_k': 3} | 0.000 | 0.000 | 1.000 | 0.42 | 8,154,426 | 128 B | 2 KiB |
+| ds_frequent | 256 B | {'lg_max_k': 4} | 0.000 | 0.000 | 1.000 | 0.42 | 8,151,560 | 256 B | 2 KiB |
+| ds_frequent | 512 B | {'lg_max_k': 5} | 0.000 | 0.000 | 1.000 | 0.42 | 8,049,309 | 512 B | 2 KiB |
+| ds_frequent | 1 KiB | {'lg_max_k': 6} | 0.000 | 0.000 | 1.000 | 0.42 | 8,072,170 | 1 KiB | 1 KiB |
+| ds_frequent | 2 KiB | {'lg_max_k': 7} | 0.000 | 0.000 | 1.000 | 0.43 | 7,940,582 | 2 KiB | 1 KiB |
+| ds_frequent | 4 KiB | {'lg_max_k': 8} | 0.000 | 0.000 | 1.000 | 0.45 | 7,556,449 | 4 KiB | 1 KiB |
+| ds_frequent | 16 KiB | {'lg_max_k': 10} | 1.000 | 1.000 | 0.000 | 0.35 | 9,713,960 | 16 KiB | 1 KiB |
+| ds_frequent | 64 KiB | {'lg_max_k': 12} | 1.000 | 1.000 | 0.000 | 0.34 | 9,950,161 | 64 KiB | 1 KiB |
+| ds_count_min | 2 KiB | {'depth': 4, 'width': 14, 'candidates': 100} | 0.000 | 0.000 | 1.000 | 2.45 | 1,392,165 | 2 KiB | 93 KiB |
+| ds_count_min | 4 KiB | {'depth': 4, 'width': 78, 'candidates': 100} | 0.000 | 0.000 | 1.000 | 2.41 | 1,414,327 | 4 KiB | 89 KiB |
+| ds_count_min | 16 KiB | {'depth': 4, 'width': 462, 'candidates': 100} | 0.000 | 0.000 | 1.000 | 2.39 | 1,424,675 | 16 KiB | 90 KiB |
+| ds_count_min | 64 KiB | {'depth': 4, 'width': 1998, 'candidates': 100} | 0.000 | 0.000 | 1.000 | 2.48 | 1,374,726 | 64 KiB | 86 KiB |
