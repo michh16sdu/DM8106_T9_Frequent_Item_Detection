@@ -3,6 +3,11 @@
     python scripts/compare_algorithms.py
     python scripts/compare_algorithms.py --max-rows 200000 --repeats 1 --column ECO
     python scripts/compare_algorithms.py --run-spark true --profile true
+    python scripts/compare_algorithms.py --column Player --max-rows 680000 1700000 3400000
+
+With --max-rows the run is a scalability run: it uses `scalability_budgets_bytes`
+and appends to results/scalability.jsonl (scripts/scalability_report.py plots it),
+one run per size, leaving results/compare.jsonl untouched.
 
 Ground truth is the exact baseline over the same stream prefix. Per-update
 algorithms read the stream from memory (loading excluded from timing); Spark
@@ -54,7 +59,14 @@ def compute_ground_truth(stream):
 
 
 def budgets_for(cfg):
-    """The shared budget list plus any extra, larger budgets configured for this column."""
+    """Budgets to sweep for cfg's column.
+
+    A full-stream run uses the shared list plus the column's extra larger budgets.
+    A prefix run (max_rows set) uses the short scalability list instead, if there
+    is one for the column, since the full sweep at every size would take too long.
+    """
+    if cfg["max_rows"] and cfg["column"] in cfg["scalability_budgets_bytes"]:
+        return cfg["scalability_budgets_bytes"][cfg["column"]]
     return cfg["budgets_bytes"] + cfg["extra_budgets_bytes"].get(cfg["column"], [])
 
 
@@ -195,15 +207,15 @@ def print_table(cfg, stream, distinct, rows):
               f"{format_bytes(r['model_bytes'])} | {format_bytes(r['tracemalloc'])} |")
 
 
-def main():
-    cfg = load_config(CONFIG)
+def run_comparison(cfg, results_path):
+    """One full comparison (ground truth, all algorithms, optional Spark) on cfg's stream."""
     stream = memory_stream(cfg["stream_path"], cfg["column"], cfg["max_rows"] or None)
     print(f"Stream: column {cfg['column']}, N = {len(stream):,}, k = {cfg['top_k']}\n")
 
     # Step 1: exact counts over the same stream are the ground truth for quality.
     truth, exact_result = compute_ground_truth(stream)
     distinct = len(truth)
-    log = ResultLog("results/compare.jsonl", "compare", cfg)
+    log = ResultLog(results_path, "compare", cfg)
 
     exact_row = make_row(cfg, stream, distinct, "exact", None, "-", exact_result.wall_s,
                          reported=truth[:cfg["top_k"]], truth=truth,
@@ -222,6 +234,19 @@ def main():
             record_failure(log, cfg, "spark", None, e)
 
     print_table(cfg, stream, distinct, rows)
+
+
+def main():
+    cfg = load_config(CONFIG)
+    max_rows = cfg["max_rows"]
+    if not max_rows:
+        run_comparison(cfg, "results/compare.jsonl")   # the default: the whole stream
+        return
+
+    # A prefix (or several) is a scalability run: its own file and its own budget list,
+    # so the main results in compare.jsonl are never overwritten.
+    for n in (max_rows if isinstance(max_rows, list) else [max_rows]):
+        run_comparison({**cfg, "max_rows": n}, "results/scalability.jsonl")
 
 
 if __name__ == "__main__":

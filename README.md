@@ -38,7 +38,7 @@ override any simple (number, text, true/false) entry on the command line, e.g.
 | `algorithm` | Algorithm for `run_experiment.py`: `exact`, `misra_gries`, `space_saving`, `count_sketch`, `reservoir`, `ds_frequent`, `ds_count_min`, `pp_heavy_hitters`. |
 | `memory_limit_bytes` | Memory budget of the approximation algorithm (ignored by `exact`). |
 | `algorithm_options` | Sketch settings: `depth` (rows) and `candidates` (size of the top-k candidate heap). |
-| `algorithms`, `budgets_bytes`, `extra_budgets_bytes` | The algorithms and budgets that `compare_algorithms.py` sweeps over; the extra budgets (per column) are added for columns whose exact counter needs more memory. |
+| `algorithms`, `budgets_bytes`, `extra_budgets_bytes`, `scalability_budgets_bytes` | The algorithms and budgets that `compare_algorithms.py` sweeps over; the extra budgets (per column) are added for columns whose exact counter needs more memory. `scalability_budgets_bytes` is the short per-column list used instead when `--max-rows` is given. |
 | `run_spark` | Also run Spark `freqItems` and `countMinSketch` (slow JVM start-up). |
 | `profile` | Also write a cProfile report for each run. |
 | `top_k` | k of the top-k task. |
@@ -63,6 +63,10 @@ python scripts/compare_algorithms.py --column Event
 # Generate tables and figures from the saved comparison runs
 python scripts/report.py
 
+# Scalability: the same sweep on prefixes of the stream (own results file and budget list)
+python scripts/compare_algorithms.py --column Player --max-rows 680000 1700000 3400000
+python scripts/scalability_report.py
+
 # Plot for which columns have a skewed (Zipf-like) distribution
 python scripts/analyze_columns.py
 ```
@@ -80,6 +84,8 @@ then run `report.py` once; the report uses the latest run of each column. A full
 | `results/profiles/*.txt` | `run_experiment.py` / `compare_algorithms.py` with `profile` on | cProfile report of the update loop, one file per run. |
 | Console table | `compare_algorithms.py` | Markdown table of every algorithm × budget. |
 | `results/compare.jsonl` | `compare_algorithms.py` | One run header (config, environment) followed by one row per algorithm × budget. |
+| `results/scalability.jsonl` | `compare_algorithms.py --max-rows ...` | Same rows as `compare.jsonl`, one run per stream length, using `scalability_budgets_bytes`. The default full-stream run never writes here. |
+| `results/figures/scalability_<column>.png` | `scalability_report.py` | Recall@k, throughput and modeled memory against stream length N, one panel column per budget. The full-stream run from `compare.jsonl` is the largest N. |
 | `results/report.md` | `report.py` | Per column: a full table and pivot tables of recall@k, relative count error and throughput by budget. |
 | `results/figures/quality.png` | `report.py` | Grid with one panel per column: recall@k (top row) and count accuracy, 1 − relative error (bottom row), against memory budget. Up is better. A dotted vertical line marks the budget from which the exact counter fits in memory. |
 | `results/figures/throughput.png` | `report.py` | Items per second against budget, one panel per column. The exact baseline is drawn as a dotted line only from the budget at which it fits in memory. |
@@ -102,6 +108,7 @@ scripts/
   run_experiment.py          one algorithm, one budget: measure and save
   compare_algorithms.py      sweep algorithms x budgets (optionally with Spark)
   report.py                  comparison results -> report.md + figures
+  scalability_report.py      prefix runs (scalability.jsonl) -> scalability_<column>.png
   analyze_columns.py         skew / Zipf analysis of the CSV columns
 src/t9/
   stream.py                  stream sources (disk and memory), incl. the derived Player column (White + Black)

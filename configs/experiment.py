@@ -29,6 +29,12 @@ CONFIG = {
         "Event": [262_144],
         "Player": [262_144, 1_048_576, 2_097_152],
     },
+    # Short budget lists for scalability runs (--max-rows), where the full sweep is too slow.
+    # They span "too small", "borderline" and "exact fits" for each column.
+    "scalability_budgets_bytes": {
+        "Opening": [1_024, 4_096, 16_384, 65_536],
+        "Player": [16_384, 65_536, 262_144, 1_048_576, 2_097_152],
+    },
     "run_spark": False,           # also run Spark freqItems / countMinSketch (JVM, slow start)
     "profile": False,             # also write a cProfile report per run (results/profiles/)
 
