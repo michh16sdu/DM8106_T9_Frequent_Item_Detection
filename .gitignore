@@ -2,8 +2,8 @@ __pycache__/
 *.pyc
 project_assessment.pdf
 T9-frequent_item_detection_streams.pdf
-*.tex
 report_outline.aux
 report_outline.log
 report_outline.out
 report_outline.sync*
+chess_games.csv

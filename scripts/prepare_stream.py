@@ -19,10 +19,11 @@ from configs.experiment import CONFIG  # noqa: E402
 
 def main():
     columns = ["UTCDate", "UTCTime"] + CONFIG["prepare_columns"]
-    print(f"Reading {CONFIG['csv_path']} columns {columns}")
+    csv_path = ROOT / CONFIG["csv_path"]
+    print(f"Reading {csv_path} columns {columns}")
 
     # Step 1: read only the needed columns, as strings (no type guessing, no NaN conversion).
-    df = pd.read_csv(CONFIG["csv_path"], usecols=columns, dtype=str, keep_default_na=False)
+    df = pd.read_csv(csv_path, usecols=columns, dtype=str, keep_default_na=False)
 
     # Step 2: count how often a game is earlier than the one before it in the raw file.
     # "YYYY.MM.DD HH:MM:SS" strings compare correctly in text order.
@@ -33,7 +34,7 @@ def main():
     df = df.sort_values(["UTCDate", "UTCTime"], kind="stable").reset_index(drop=True)
 
     # Step 4: write the stream file that all experiments read.
-    out = Path(CONFIG["stream_path"])
+    out = ROOT / CONFIG["stream_path"]
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(out, index=False)
     print(f"{len(df):,} rows written to {out} ({out_of_order:,} out-of-order steps fixed)")

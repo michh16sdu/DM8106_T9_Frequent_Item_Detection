@@ -2,7 +2,7 @@
 
 CONFIG = {
     # --- data ---
-    "csv_path": r"C:\Users\Zup\Documents\UNI\Kand\Massive Datamining\Dataset\chess_games.csv",
+    "csv_path": "data/chess_games.csv",  # relative to the repo root (made by data/download_dataset.py)
     # Columns kept by prepare_stream.py. "Player" is not stored: it is built from White + Black.
     "prepare_columns": ["Opening", "ECO", "Event", "WhiteElo", "White", "Black"],
     "stream_path": "data/chess_sorted.parquet",  # time-sorted stream (made by prepare_stream.py)

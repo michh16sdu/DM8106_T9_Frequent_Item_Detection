@@ -29,7 +29,7 @@ override any simple (number, text, true/false) entry on the command line, e.g.
 
 | Setting | Meaning |
 |---|---|
-| `csv_path` | Raw Lichess CSV. **Set this to your own path first.** |
+| `csv_path` | Raw Lichess CSV, relative to the repo root. Create it with `python data/download_dataset.py`. |
 | `prepare_columns` | Columns kept when building the stream file. |
 | `stream_path` | Time-sorted parquet stream built by `prepare_stream.py`. |
 | `column` | Column whose values form the stream: `Opening`, `ECO`, `Event`, `WhiteElo`, `White`, `Black`, or `Player` (White and Black of every game, in order). |
@@ -50,6 +50,7 @@ override any simple (number, text, true/false) entry on the command line, e.g.
 ### 3. Run
 
 ```
+python data/download_dataset.py         # once: download the raw CSV to data/chess_games.csv
 python scripts/prepare_stream.py        # once: CSV -> data/chess_sorted.parquet (sorted by time)
 python -m pytest -q                     # optional: run the tests
 
