@@ -17,7 +17,7 @@
 
 \title{T9 - Frequent Item Detection in Streams - Top K Algorithms}
 
-\author{Kicki Rohde-Aagaard - kiroh22@student.sdu.dk \and Mathias Nick Ziadmanesh - mazia23@student.sdu.dk \and Michael Hangaard Hansen - michh16@student.sdu.dk}
+\author{Mathias Nick Ziadmanesh - mazia23@student.sdu.dk \and Michael Hangaard Hansen - michh16@student.sdu.dk}
 \affiliation{\institution{DM8106 Mining Massive Datasets} \country{Denmark}}
 
 \begin{abstract}
@@ -29,13 +29,25 @@
 % Page budget: 4-6 pages of main text excluding references. Move extras to the appendix.
 
 \section{Introduction}
-\todo{Why exact counting fails on streams; the problem we study (top-$k$ frequent items under a fixed memory budget); the four research questions; one-paragraph summary of contributions.}
+Exact counting has a hard time with streams, because streams can essentially be infinite. Therefore, the memory usage may be infinite, and every time the exact counting algorithm is hit by a new element, it has to allocate the space for it. Our research is directed at figuring out how efficient estimates of item frequencies are, and discover frequent items while noting their time and memory. 
+A dataset containing chess matches is our rabbit <- skift
+
 
 \subsection{Research Questions}
 \todo{RQ1-RQ4 from the proposal, restated in one line each, and where in the report each is answered. Mention that the primary task was narrowed to top-$k$ and that drift was not covered (if still true).}
+\paragraph{RQ1} How can frequencies and frequent items be estimated
+without storing the stream?
+\paragraph{RQ2} How do the methods compare in accuracy, top-\textit{k} quality, time and memory?
+
+\paragraph{RQ3}How do skew, number of distinct items and popularity
+drift affect them?
+\paragraph{RQ4} What are the bottlenecks and quality-scalability trade-offs as stream size \textit{\textbf{N}} and memory budget vary?
+\break The answer to this can be found at section 4; Expected Computatinoal Bottlenecks.
+
 
 \section{Datasets}
 \todo{Source (Lichess games), size ($N$ = 3.4M rows, 6.8M for Player), preparation script, time ordering, and a note on any filtering.}
+The source of our dataset is from Lichess games. It has the size of 3,4 million rows. Our focus on the dataset, is the "opening" column, because it'd let us see what is the most frequent opening. opening, player, white elo, event
 
 \subsection{Stream Columns}
 \todo{Table: column, distinct items, skew. Opening (2.8k), Event (8.5k), WhiteElo (1.1k, flat, ties), Player (97k, derived from White + Black). One line on why each was chosen.}
@@ -45,15 +57,89 @@
 
 \section{Algorithms}
 \todo{One line of intro: families, and why these were chosen (different families, at least four, library vs.\ own code).}
+\paragraph{exact counting}
+     Exact count algorithm would count each element, and allocate new memory when a new element occurs.
+\paragraph{misra-gries}
+    
+\paragraph{space-saving}
+\paragraph{count-sketch}
+\paragraph{reservoir} 
+\paragraph{ds-frequent} data sketches documentation
+\paragraph{ds-count-min} data sketches documentation
 
 \subsection{Exact Baseline}
 \todo{Dictionary count; memory grows with distinct items; used as ground truth.}
 
 \subsection{Counter-Based Methods: Misra-Gries and Space-Saving}
 \todo{Idea, parameter $k$ (counters), guarantee error $\le N/k$, per-item cost, small schematic/example.}
+\paragraph{Misra--Gries.}
+Misra--Gries is a streaming algorithm that identifies 
+potential heavy hitters in a stream. The algorithm 
+allocates memory for $k-1$ pairs, where each pair 
+consists of an item and its estimated frequency 
+$(\text{item}, \text{count})$.
 
+For each streamed item, the algorithm performs one 
+of the following three operations:
+
+\begin{enumerate}
+    \item \textbf{The item is currently being tracked:}
+    The algorithm increments the count belonging 
+    to that item by one.
+
+    \item \textbf{The item is not being tracked and 
+    a counter is available:}
+    The algorithm assigns the incoming item to an 
+    available or zero-count pair and initializes 
+    its count to one.
+
+    \item \textbf{The item is not being tracked and 
+    all counters are occupied:}
+    The algorithm decrements all counters by one 
+    and discards the incoming item.
+\end{enumerate}
+Due to how the algorithm works, the final count of frequent items don't reflect the true count. Furthermore, the algorithm's accuracy is dependent on the choice of k, where a too low k may lead to very wrong results.
+
+Space-complexity: O(k(log m + log n))\\
+Time-complexity: O(n log k)
+
+\paragraph{Space-Saving}
+Space-Saving works by tracking m elements, and keeping partial information about them. A counter $count$ is used to keep track of when an item is encountered, and $count_m$ is used for overestimation when an item is replaced. \\
+The algorithm works like this:
+\begin{enumerate}
+    \item \textbf{The item is being tracked:} The algorithm increments the counter associated with the item
+    \item \textbf{The item is not being tracked and there's space for it:}
+    The item is added with an initial count of 1
+    \item \textbf{The item is not being tracked and there's no space for it:} The algorithm replaces minimum encountered item with the new item. $count$ becomes $min+1$, and $count_m$ becomes $min$
+\end{enumerate}
+At the end, $count_m$ is used as the lower bound of the true frequency of the item. $count - count_m <= f_{item} <= count$ \\
+Space-complexity: O(m)\\
+Time-complexity: O(n log m)\\
+\href{https://www.cse.ust.hk/~raywong/comp5331/References/EfficientComputationOfFrequentAndTop-kElementsInDataStreams.pdf}{link1}\\
+\href{https://imoumoulidou.github.io/SpaceSaving_Presentation.pdf}{link2}
 \subsection{Sketch-Based Methods: Count Sketch and Count-Min}
 \todo{Idea, parameters (depth, width), estimator (median vs.\ min), error bound, why a candidate list is needed for top-$k$ and its cost.}
+\paragraph{Count Sketch}
+Count Sketch is a sketch-based estimation algorithm.
+It uses matrices and 2 hash functions to estimate the frequent item:\\
+$H: [1...,N] -> [1..,R]$\\
+$G: [1...,N] -> [-1,1]$\\
+$C =MxS$ matrix\\
+
+The dataset is too big to fit in memory, but the $C$ matrix can fit in memory. So items from the dataset is streamed to memory. 
+When an item $a_j$ is read to memory, it's processed through each row's H function to determine which column of C it should go to, then it's processed through the G hash function to determine the action; either the position gets incremented or decremented. The given location is associated with that item. \\
+
+Hash collision can happen and will most definitely happen, which is what the G hash function is. It's meant to take account that an item's location may be "exaggerated". So items contributions may cancel each other out.
+
+Once all is done, the frequency of the item is determined by multiplying its corresponding counter in each row by its counter and then the median is taken.The item with the highest median is determined to be the most frequent item.
+\href{https://www.cs.rice.edu/~as143/COMP480_580_Spring19/scribe/S10.pdf}{link1}
+\href{https://wangshusen.github.io/code/countsketch.html}{link2}
+\href{https://stackoverflow.com/questions/6811351/explaining-the-count-sketch-algorithm}{link3}
+\paragraph{Count Sketch Min}
+Count Sketch Min is similar to Count Sketch. It has an $MxS$ matrix, but it only has 1 hash function, the H hash function: $H: [1...,N]->[1..,R]$ for each row.
+It doesn't have the G hash function, because Count Sketch Min doesn't decrement counters at all. Instead when it's all done, it takes the minimum of the item's counters to compensate for the hash collisions that may have occured during its runtime. The biggest minimum counter between the items, is the most frequent item.
+
+ 
 
 \subsection{Sampling: Reservoir Sampling}
 \todo{Idea, parameter $s$, scaling by $N/s$, weakness for rare items.}
