@@ -143,7 +143,23 @@ It doesn't have the G hash function, because Count Sketch Min doesn't decrement 
 
 \subsection{Sampling: Reservoir Sampling}
 \todo{Idea, parameter $s$, scaling by $N/s$, weakness for rare items.}
+For sampling, Reservoir Sampling was used to obtain a uniformly random sample of the stream. The algorithm selects a random sample of size \textit{k} from a stream. With reservoir sampling, each element should have an equal probability of being included.\\ It works like this:
 
+\begin{enumerate}
+    \item Select the first $s$ elements from the stream and store them in the reservoir
+    \item For each element at position $i$, where $i>s$ the probability of their inclusion is: 
+    \[P(\text{element i to be included in the sample}) = \frac{s}{i}
+    \]If the element is to be included then an element of the k-sample is randomly chosen to be replaced.
+\end{enumerate}
+
+Once the stream has been processed, the frequencies of the items in the sample are counted and scaled by $N/s$, where $N$ is the total number of elements in the stream. \\
+
+The main weakness of reservoir sampling is that rare items have a low probability of being included.\\
+Space-Complexity: $O(s)$\\
+Time-Complexity: $O(N)$\\
+
+\href{https://medium.com/pythoneers/dipping-into-data-streams-the-magic-of-reservoir-sampling-762f41b78781}{link1}\\
+\href{https://www.geeksforgeeks.org/dsa/reservoir-sampling/}{link2}
 \subsection{Library Implementations}
 \todo{DataSketches (\texttt{ds\_frequent}, \texttt{ds\_count\_min}) and pyprobables (\texttt{pp\_heavy\_hitters}); how they differ from our own versions (e.g., purge by median, power-of-two table size); why \texttt{pp\_heavy\_hitters} is Opening-only.}
 
