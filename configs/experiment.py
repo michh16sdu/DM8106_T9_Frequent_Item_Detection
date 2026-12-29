@@ -18,7 +18,7 @@ CONFIG = {
     # --- compare_algorithms.py: sweep over these ---
     "algorithms": ["exact", "misra_gries", "space_saving", "count_sketch",
                    "reservoir", "ds_frequent", "ds_count_min"],
-    # "pp_heavy_hitters" is left out: pure Python at ~85k items/s (10x slower than our Count
+    # "pp_heavy_hitters" is left out: pure Python at ~70k items/s (about 3x slower than our Count
     # Sketch), too slow for the larger columns. It was run on Opening only, to document this.
     "budgets_bytes": [64, 128, 256, 512, 1_024, 2_048, 4_096, 16_384, 65_536],
     # Larger budgets for the columns whose exact counter does not fit in 64 KiB (exact needs

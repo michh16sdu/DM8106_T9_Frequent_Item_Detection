@@ -17,11 +17,16 @@
 
 \title{T9 - Frequent Item Detection in Streams - Top K Algorithms}
 
-\author{Mathias Nick Ziadmanesh - mazia23@student.sdu.dk \and Michael Hangaard Hansen - michh16@student.sdu.dk}
-\affiliation{\institution{DM8106 Mining Massive Datasets} \country{Denmark}}
+\author{Mathias Nick Ziadmanesh}
+\email{mazia23@student.sdu.dk}
+\affiliation{\institution{DM8106 Mining Massive Datasets}\country{Denmark}}
+\author{Michael Hangaard Hansen}
+\email{michh16@student.sdu.dk}
+\affiliation{\institution{DM8106 Mining Massive Datasets}\country{Denmark}}
+\renewcommand{\shortauthors}{Ziadmanesh and Hansen}
 
 \begin{abstract}
-\todo{4-5 sentences: problem, algorithms and budgets compared, data, main findings (which method wins at which budget, exact-counter break-even, speed vs.\ implementation), repository version.}
+We study how well the most frequent items of a data stream can be found with a fixed memory budget. Six methods are compared on time-ordered streams of high-Elo Lichess chess games with up to 6.8 million items. They are Misra-Gries, Space-Saving, Count Sketch, reservoir sampling and two library implementations of frequent-items and Count-Min, measured at budgets from 2~KiB to 2~MiB. On skewed columns, Misra-Gries finds the top-10 with the least memory (2-16~KiB) and is almost as fast as exact counting, while the sketches need 4-8 times more memory and are far slower in Python. Runtime is linear in the stream length, and quality drops slowly with $N$ at a fixed budget. The exact counter is the best choice whenever it fits in the budget. Library implementations of similar algorithms differed from ours by roughly a factor of three in speed, in both directions.
 \end{abstract}
 
 \maketitle
@@ -29,55 +34,52 @@
 % Page budget: 4-6 pages of main text excluding references. Move extras to the appendix.
 
 \section{Introduction}
-Exact counting has a hard time with streams, because streams can essentially be infinite. Therefore, the memory usage may be infinite, and every time the exact counting algorithm is hit by a new element, it has to allocate the space for it. Our research is directed at figuring out how efficient estimates of item frequencies are, and discover frequent items while noting their time and memory. 
-A dataset containing chess matches is our rabbit <- skift
-
-
+Exact counting has a hard time with streams, because a stream can be unbounded~\cite{mmds}. The memory of an exact counter grows with the number of distinct items, and every time a new item arrives it has to allocate space for it. This study asks how well frequencies and frequent items can be estimated using a fixed amount of memory, and what this costs in time. We compare algorithms from several families on a real, time-ordered stream of chess games from Lichess.
 \subsection{Research Questions}
-\todo{RQ1-RQ4 from the proposal, restated in one line each, and where in the report each is answered. Mention that the primary task was narrowed to top-$k$ and that drift was not covered (if still true).}
-\paragraph{RQ1} How can frequencies and frequent items be estimated
-without storing the stream?
-\paragraph{RQ2} How do the methods compare in accuracy, top-\textit{k} quality, time and memory?
-
-\paragraph{RQ3}How do skew, number of distinct items and popularity
-drift affect them?
-\paragraph{RQ4} What are the bottlenecks and quality-scalability trade-offs as stream size \textit{\textbf{N}} and memory budget vary?
-\break The answer to this can be found at section 4; Expected Computatinoal Bottlenecks.
+\paragraph{RQ1} How can frequencies and frequent items be estimated without storing the stream?
+\paragraph{RQ2} How do the methods compare in accuracy, top-\textit{k} quality, time and memory? This is answered in Section~\ref{sec:results}.
+\paragraph{RQ3} How do skew and the number of distinct items affect them? Popularity drift was part of the original proposal, but we did not study it (Section~\ref{sec:discussion}). This is answered in Section~\ref{sec:results}.
+\paragraph{RQ4} What are the bottlenecks and quality-scalability trade-offs as stream size \textit{\textbf{N}} and memory budget vary? The expected bottlenecks are in Section~\ref{sec:bottlenecks}, and the measured behaviour is in Sections~\ref{sec:results} and~\ref{sec:scalability}.
 
 
 \section{Datasets}
-\todo{Source (Lichess games), size ($N$ = 3.4M rows, 6.8M for Player), preparation script, time ordering, and a note on any filtering.}
-The source of our dataset is from Lichess games. It has the size of 3,4 million rows. Our focus on the dataset, is the "opening" column, because it'd let us see what is the most frequent opening. opening, player, white elo, event
+The source of our dataset is from Lichess games~\cite{lichess}, obtained as a Hugging Face dataset of high-Elo standard games~\cite{lichesshf}. It has 3.4 million rows (games) played between 1 and 12 July 2020. The raw file is not perfectly ordered by time, so a preparation script sorts the games by date and time (stable, so ties keep their original order) and keeps only the needed columns. No rows are removed or filtered, and values are used as plain strings. The streams are then read once, from start to finish.
 
 \subsection{Stream Columns}
-\todo{Table: column, distinct items, skew. Opening (2.8k), Event (8.5k), WhiteElo (1.1k, flat, ties), Player (97k, derived from White + Black). One line on why each was chosen.}
+We use four columns as streams, summarised in Table~\ref{tab:columns}. Opening is our main example, since it shows which openings are the most frequent. Event has a single dominant value and many rare ones. WhiteElo has few distinct values but a nearly flat distribution, which makes top-$k$ hard because of close counts. Player is built by taking the White and then the Black player of every game, so it has twice as many items and by far the most distinct values.
+
+\begin{table}[h]
+\caption{Stream columns. Share is the fraction of the stream taken by the most frequent item(s).}
+\label{tab:columns}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Column & $N$ & Distinct & Top-1 & Top-10 \\
+\midrule
+Opening & 3.4M & 2,806 & 1.6\% & 12.9\% \\
+Event & 3.4M & 8,463 & 43.3\% & 83.9\% \\
+WhiteElo & 3.4M & 1,144 & 0.4\% & 3.6\% \\
+Player & 6.8M & 97,238 & $<$0.1\% & 0.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Skew Analysis}
-\todo{Figure \texttt{column\_panels.png}: rank-frequency plot per column; explain how skew predicts the difficulty of top-$k$.}
+The rank-frequency plot of each column is in Figure~\ref{fig:panels} in the appendix. Skew predicts how hard the top-$k$ is, since it decides how far the 10th item stands above the 11th. In Event and Opening the 10th item has about 20\% and 14\% more games than the 11th (6.7k versus 5.6k, and 29.9k versus 26.2k). In WhiteElo the 10th and 11th values differ by only 7 games out of 3.4 million, so any estimation error can swap them.
 
 \section{Algorithms}
-\todo{One line of intro: families, and why these were chosen (different families, at least four, library vs.\ own code).}
-\paragraph{exact counting}
-     Exact count algorithm would count each element, and allocate new memory when a new element occurs.
-\paragraph{misra-gries}
-    
-\paragraph{space-saving}
-\paragraph{count-sketch}
-\paragraph{reservoir} 
-\paragraph{ds-frequent} data sketches documentation
-\paragraph{ds-count-min} data sketches documentation
-
-\subsection{Exact Baseline}
-\todo{Dictionary count; memory grows with distinct items; used as ground truth.}
+We compare methods from three families (counter-based, sketch-based and sampling), implemented in python, together with library versions of two of them.
+\paragraph{Exact counting.}
+The exact counter keeps one dictionary entry per distinct item and increments it for each arrival. Its memory grows with the number of distinct items, so it is only a baseline and the ground truth for our quality measures.
+\paragraph{Approximate methods.}
+The remaining methods are described in the subsections below, with the library versions in Section~\ref{sec:library}.
 
 \subsection{Counter-Based Methods: Misra-Gries and Space-Saving}
-\todo{Idea, parameter $k$ (counters), guarantee error $\le N/k$, per-item cost, small schematic/example.}
-\paragraph{Misra--Gries.}
-Misra--Gries is a streaming algorithm that identifies 
-potential heavy hitters in a stream. The algorithm 
-allocates memory for $k-1$ pairs, where each pair 
+\paragraph{Misra-Gries~\cite{misragries1982}.}
+Misra-Gries is a streaming algorithm that identifies 
+potential heavy hitters in a stream. The algorithm allocates memory for $k$ pairs, where each pair 
 consists of an item and its estimated frequency 
-$(\text{item}, \text{count})$.
+$(\text{item}, \text{count})$. (Our implementation follows the original formulation and uses at most $k-1$ of them.)
 
 For each streamed item, the algorithm performs one 
 of the following three operations:
@@ -98,77 +100,83 @@ of the following three operations:
     The algorithm decrements all counters by one 
     and discards the incoming item.
 \end{enumerate}
-Due to how the algorithm works, the final count of frequent items don't reflect the true count. Furthermore, the algorithm's accuracy is dependent on the choice of k, where a too low k may lead to very wrong results.
+Due to how the algorithm works, the final counts of the frequent items are too low and do not reflect the true counts. Furthermore, the accuracy depends on the choice of $k$, and a very small $k$ may give very wrong results.
 
-Space-complexity: O(k(log m + log n))\\
-Time-complexity: O(n log k)
+Space complexity: $O(k(\log m + \log n))$ bits, for $m$ distinct items and a stream of length $n$.\\
+Time complexity: $O(1)$ amortised per item with a hash table (our implementation), and $O(\log k)$ per item in the worst case with a balanced tree.
 
-\paragraph{Space-Saving}
-Space-Saving works by tracking m elements, and keeping partial information about them. A counter $count$ is used to keep track of when an item is encountered, and $count_m$ is used for overestimation when an item is replaced. \\
+\paragraph{Space-Saving~\cite{metwally2005}\cite{spacesavingslides}.}
+Space-Saving works by tracking $k$ elements and keeping partial information about them. A counter $count$ records how often an item has been encountered, and $count_m$ stores the maximum overestimation, which is set when an item is replaced. \\
 The algorithm works like this:
 \begin{enumerate}
-    \item \textbf{The item is being tracked:} The algorithm increments the counter associated with the item
+    \item \textbf{The item is being tracked:} The algorithm increments the counter associated with the item.
     \item \textbf{The item is not being tracked and there's space for it:}
-    The item is added with an initial count of 1
-    \item \textbf{The item is not being tracked and there's no space for it:} The algorithm replaces minimum encountered item with the new item. $count$ becomes $min+1$, and $count_m$ becomes $min$
+    The item is added with an initial count of 1.
+    \item \textbf{The item is not being tracked and there's no space for it:} The algorithm replaces the item with the minimum count with the new item. $count$ becomes $min+1$, and $count_m$ becomes $min$.
 \end{enumerate}
-At the end, $count_m$ is used as the lower bound of the true frequency of the item. $count - count_m <= f_{item} <= count$ \\
-Space-complexity: O(m)\\
-Time-complexity: O(n log m)\\
-\href{https://www.cse.ust.hk/~raywong/comp5331/References/EfficientComputationOfFrequentAndTop-kElementsInDataStreams.pdf}{link1}\\
-\href{https://imoumoulidou.github.io/SpaceSaving_Presentation.pdf}{link2}
-\subsection{Sketch-Based Methods: Count Sketch and Count-Min}
-\todo{Idea, parameters (depth, width), estimator (median vs.\ min), error bound, why a candidate list is needed for top-$k$ and its cost.}
-\paragraph{Count Sketch}
-Count Sketch is a sketch-based estimation algorithm.
-It uses matrices and 2 hash functions to estimate the frequent item:\\
-$H: [1...,N] -> [1..,R]$\\
-$G: [1...,N] -> [-1,1]$\\
-$C =MxS$ matrix\\
+At the end, $count - count_m$ is a lower bound on the true frequency of the item, and $count$ is an upper bound: $count - count_m \le f_{item} \le count$. \\
+Space complexity: $O(k)$\\
+Time complexity: $O(\log k)$ per item with a heap (our implementation), and $O(1)$ with the stream-summary structure of the original paper.
 
-The dataset is too big to fit in memory, but the $C$ matrix can fit in memory. So items from the dataset is streamed to memory. 
-When an item $a_j$ is read to memory, it's processed through each row's H function to determine which column of C it should go to, then it's processed through the G hash function to determine the action; either the position gets incremented or decremented. The given location is associated with that item. \\
+\subsection{Sketch-Based Methods: Count Sketch and Count-Min}\paragraph{Count Sketch~\cite{charikar2002}\cite{ricenotes}\cite{countsketchwalkthrough}\cite{countsketchso}.}
+Count Sketch is a sketch-based estimation algorithm. It uses a $d \times w$ matrix $C$ of counters ($d$ rows, $w$ columns) and two hash functions per row:\\
+$h_i: \text{items} \to \{1,\dots,w\}$\\
+$g_i: \text{items} \to \{-1,+1\}$\\
 
-Hash collision can happen and will most definitely happen, which is what the G hash function is. It's meant to take account that an item's location may be "exaggerated". So items contributions may cancel each other out.
+It is based on the idea that the stream is too big to store, but the matrix $C$ fits in memory, so the items are processed one at a time.
+When an item $a_j$ arrives, in each row $i$ the hash $h_i$ selects a column of $C$, and $g_i$ decides whether the counter in that cell is incremented or decremented.
 
-Once all is done, the frequency of the item is determined by multiplying its corresponding counter in each row by its counter and then the median is taken.The item with the highest median is determined to be the most frequent item.
-\href{https://www.cs.rice.edu/~as143/COMP480_580_Spring19/scribe/S10.pdf}{link1}
-\href{https://wangshusen.github.io/code/countsketch.html}{link2}
-\href{https://stackoverflow.com/questions/6811351/explaining-the-count-sketch-algorithm}{link3}
-\paragraph{Count Sketch Min}
-Count Sketch Min is similar to Count Sketch. It has an $MxS$ matrix, but it only has 1 hash function, the H hash function: $H: [1...,N]->[1..,R]$ for each row.
-It doesn't have the G hash function, because Count Sketch Min doesn't decrement counters at all. Instead when it's all done, it takes the minimum of the item's counters to compensate for the hash collisions that may have occured during its runtime. The biggest minimum counter between the items, is the most frequent item.
+Hash collisions will happen, since many items share each cell. The sign hash $g_i$ makes colliding items cancel each other out on average, so the estimate from a single row is unbiased.
 
- 
-
+To estimate the frequency of an item, we take the counter it hashes to in each row, multiply it by the item's sign $g_i(a_j)$, and take the median over the $d$ rows. A sketch cannot list its frequent items, so we also keep a candidate list of the 100 items with the highest estimates, and the top-$k$ is read from that list.
+\paragraph{Count-Min Sketch~\cite{cormode2005}.}
+Count-Min Sketch is similar to Count Sketch. It also has a $d \times w$ matrix, but only one hash function $h_i$ per row and no sign hash.
+Counters are only ever incremented, so every counter overestimates the true count because of collisions. The estimate is therefore the minimum over the $d$ rows, which is the least inflated of them. As for Count Sketch, a candidate list is used to find the top-$k$.
 \subsection{Sampling: Reservoir Sampling}
-\todo{Idea, parameter $s$, scaling by $N/s$, weakness for rare items.}
-For sampling, Reservoir Sampling was used to obtain a uniformly random sample of the stream. The algorithm selects a random sample of size \textit{k} from a stream. With reservoir sampling, each element should have an equal probability of being included.\\ It works like this:
+For sampling, Reservoir Sampling~\cite{vitter1985}\cite{reservoirmedium}\cite{reservoirgfg} was used to obtain a uniformly random sample of the stream. The algorithm keeps a random sample of size $s$ from the stream, where each element has an equal probability of being included.\\ It works as follows:
 
 \begin{enumerate}
-    \item Select the first $s$ elements from the stream and store them in the reservoir
-    \item For each element at position $i$, where $i>s$ the probability of their inclusion is: 
-    \[P(\text{element i to be included in the sample}) = \frac{s}{i}
-    \]If the element is to be included then an element of the k-sample is randomly chosen to be replaced.
+    \item Store the first $s$ elements of the stream in the reservoir.
+    \item For each element at position $i>s$, include it with probability
+    \[P(\text{element } i \text{ is included}) = \frac{s}{i}.
+    \]If the element is included, it replaces a randomly chosen element of the reservoir.
 \end{enumerate}
 
-Once the stream has been processed, the frequencies of the items in the sample are counted and scaled by $N/s$, where $N$ is the total number of elements in the stream. \\
+Once the stream has been processed, the frequencies of the items in the sample are counted and scaled by $N/s$, where $N$ is the total number of elements in the stream, giving the estimate $\hat f(a) = f_{\text{sample}}(a)\cdot N/s$. If the stream is shorter than $s$, the sample is the whole stream and no scaling is needed. \\
 
 The main weakness of reservoir sampling is that rare items have a low probability of being included.\\
-Space-Complexity: $O(s)$\\
-Time-Complexity: $O(N)$\\
-
-\href{https://medium.com/pythoneers/dipping-into-data-streams-the-magic-of-reservoir-sampling-762f41b78781}{link1}\\
-\href{https://www.geeksforgeeks.org/dsa/reservoir-sampling/}{link2}
+Space complexity: $O(s)$\\
+Time complexity: $O(1)$ per item, $O(N)$ in total.\\
 \subsection{Library Implementations}
-\todo{DataSketches (\texttt{ds\_frequent}, \texttt{ds\_count\_min}) and pyprobables (\texttt{pp\_heavy\_hitters}); how they differ from our own versions (e.g., purge by median, power-of-two table size); why \texttt{pp\_heavy\_hitters} is Opening-only.}
+\label{sec:library}
+Apache DataSketches~\cite{datasketches} provides \texttt{ds\_frequent}, a frequent-items sketch related to Misra-Gries, and \texttt{ds\_count\_min}, a Count-Min sketch. Both are C++ code with a Python interface. They differ from our versions in some details. The frequent-items sketch purges its table by (approximately) the median count instead of decrementing every counter by one, and its table size is a power of two with a maximum fill of about 75\%. We therefore choose the largest size that fits the byte budget. The library Count-Min has no candidate list, so we add the same candidate list of 100 items as for our sketches. The pyprobables package~\cite{pyprobables} provides \texttt{pp\_heavy\_hitters}, a pure-Python Count-Min based heavy-hitters structure. It is only run on Opening, since it is too slow for the other columns (Section~\ref{sec:results}).
 
 \subsection{Complexity Summary}
-\todo{Table: method, update time, memory, error guarantee, top-$k$ support.}
+Table~\ref{tab:complexity} summarises the methods, with $k$ counters, a $d\times w$ sketch, a sample of size $s$ and $D$ distinct items. Count Sketch and Count-Min error bounds are $\varepsilon$ times the $L_2$ norm and the stream length $N$, respectively, with probability at least $1-\delta$.
+
+\begin{table}[h]
+\caption{Update time, memory and error of each method.}
+\label{tab:complexity}
+\small
+\begin{tabular}{p{1.7cm}p{1.5cm}p{0.9cm}p{2.5cm}}
+\toprule
+Method & Update & Memory & Error \\
+\midrule
+Exact & $O(1)$ & $O(D)$ & none \\
+Misra-Gries & $O(1)$ am. & $O(k)$ & undercount $\le N/k$ \\
+Space-Saving & $O(\log k)$ & $O(k)$ & overcount $\le N/k$ \\
+Count Sketch & $O(d)$ & $O(dw)$ & $\pm\varepsilon\lVert f\rVert_2$ \\
+Count-Min & $O(d)$ & $O(dw)$ & $+\varepsilon N$ \\
+Reservoir & $O(1)$ & $O(s)$ & sampling error \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Top-$k$ is supported directly by the counter-based methods and by sampling. The sketches need the candidate list described above.
 
 \section{Expected Computational Bottlenecks}
 \label{sec:bottlenecks}
-Before running anything we expected the cost of a stream algorithm to be dominated by the work it does per item, not by the amount of memory it holds. We state this as a set of hypotheses that sections results and scalability then confirm or refute.
+Before running anything we expected the cost of a stream algorithm to be dominated by the work it does per item, not by the amount of memory it holds. We state this as a set of hypotheses that Sections~\ref{sec:results} and~\ref{sec:scalability} then confirm or refute.
 
 \paragraph{Exact counter.} One hash-table lookup and write per item. The cost per item is constant, but memory grows with the number of distinct items, so the real bottleneck is memory (and, once the table outgrows the CPU cache, cache misses).
 
@@ -178,9 +186,9 @@ Before running anything we expected the cost of a stream algorithm to be dominat
 
 \paragraph{Count Sketch and Count-Min.} For every item we compute $d$ hashes, update $d$ cells and, because a sketch cannot enumerate its heavy items, query the estimate again to maintain a top-100 candidate list. Count Sketch also needs a second hash per row for the sign and a median over $d$ votes. This is a fixed $O(d)$ amount of interpreter work per item regardless of width, so we expect it to be the slowest of our own methods, and not to be heavily affected by the budget.
 
-\paragraph{Reservoir sampling.} One random number per item and an occasional replacement, so $O(1)$ with a very small constant. The cost lies in quality, not time as rare items are almost never sampled.
+\paragraph{Reservoir sampling.} One random number per item and an occasional replacement, so $O(1)$ with a very small constant. The cost lies in quality, not time, since rare items are almost never sampled.
 
-\paragraph{Python versus compiled code.} The own implementations run in the CPython interpreter, where every hash, dictionary operation and function call has a tiny cost associated with it. The DataSketches methods run the same kind of algorithm in compiled C++, and we expect a large speed-up that has nothing to do with the algorithm itself. This is the main threat to a fair comparison of speed, and we return to it in the discussion.
+\paragraph{Python versus compiled code.} The own implementations run in the CPython interpreter, where every hash, dictionary operation and function call adds overhead. The DataSketches methods run the same kind of algorithm in compiled C++, and we expect a large speed-up that has nothing to do with the algorithm itself. This is the main threat to a fair comparison of speed, and we return to it in the discussion.
 
 \section{Experimental Setup}
 \label{sec:setup}
@@ -205,10 +213,10 @@ Candidate list entry & 16 \\
 \end{tabular}
 \end{table}
 
-The budgets are 64~B to 64~KiB in powers of four and two (nine values). Because the columns differ in size, we add larger budgets where they are needed. These go up to 128~KiB for Opening, 256~KiB for Event and 2~MiB for Player. For reference, the exact counter needs 16 bytes per distinct item (43.8~KiB for Opening, 132~KiB for Event, 17.9~KiB for WhiteElo and 1.5~MiB for Player). This is the line an approximate method has to beat to be worth using.
+The budgets are 64~B to 4~KiB in powers of two, plus 16 and 64~KiB (nine values). Because the columns differ in size, we add larger budgets where they are needed. These go up to 128~KiB for Opening, 256~KiB for Event and 2~MiB for Player. For reference, the exact counter needs 16 bytes per distinct item (43.8~KiB for Opening, 132~KiB for Event, 17.9~KiB for WhiteElo and 1.5~MiB for Player). This is the line an approximate method has to beat to be worth using.
 
 \subsection{Metrics}
-Quality is measured against the exact top-$k$ list with $k=10$. We report \emph{recall@$k$} (the fraction of the true top-10 that the algorithm returns), \emph{precision@$k$}, and the mean relative error of the estimated counts of the true top-10 items. Since every method returns exactly $k$ items, precision and recall coincide for all methods except Reservoir sampling, which may return fewer, so we only show recall in the figures. Recall ignores the order of the list and the accuracy of the counts, which is why we always show count error next to it. Throughput is items per second of wall-clock time for one pass over a stream that is already loaded in memory.
+Quality is measured against the exact top-$k$ list with $k=10$. We report \emph{recall@$k$} (the fraction of the true top-10 that the algorithm returns), \emph{precision@$k$}, and the mean relative error of the estimated counts of the true top-10 items. Precision and recall coincide whenever a method returns $k$ items. Methods with very small budgets, and Reservoir sampling, may return fewer, so we only show recall in the figures. Recall ignores the order of the list and the accuracy of the counts, which is why we always show count error next to it. Throughput is items per second of wall-clock time for one pass over a stream that is already loaded in memory.
 
 \subsection{Protocol and Reproducibility}
 Every algorithm + budget point is run three times, with seeds $0, 1, 2$ for the randomised methods (Count Sketch, Reservoir, DataSketches Count-Min). We report the mean of per-seed quality and the mean wall-clock time. Misra-Gries, Space-Saving and DataSketches frequent-items are deterministic, so their repeats only average timing noise. A fourth pass with \texttt{tracemalloc} measures actual Python memory. It is excluded from the timings because it slows execution by a large factor. The stream is the Lichess games sorted by time, and each experiment reads one column of it.
@@ -243,7 +251,7 @@ Player   & 1519  & 256 & 256 & 1024 & - & 256 & 1024 \\
 
 Three things stand out. First, the counter-based methods are the most memory-efficient. On Opening and Event, Misra-Gries and Space-Saving find the true top-10 with 2-4~KiB, which is 10 to 60 times less than the exact counter. The sketches need roughly four times more (16~KiB), partly because they must spend 1.6~KiB on the candidate list before the first cell, and partly because a sketch estimates every item and has to resolve the heavy ones from a table shared with all the others. Reservoir sampling is the least efficient (64~KiB or never), as expected, since with $s$ samples an item with frequency $f$ is seen about $sf$ times and the top-10 are only separated from the rest when $s$ is large.
 
-Second, \emph{recall reaches 1.0 well before the counts are accurate}. On Opening, Misra-Gries has recall 1.0 at 2~KiB but a count error of 59\%, and the error only drops below 3\% at 16~KiB. This follows from how the algorithm works. Misra-Gries only ever undercounts, but it undercounts all heavy items by a similar amount, so their ranking survives. Space-Saving overestimates instead and reaches exact counts as soon as every heavy item has a counter (4~KiB on Opening). If an application needs the frequencies, and not just the names, it needs more memory than recall suggests.
+Second, \emph{recall reaches 1.0 well before the counts are accurate}. On Opening, Misra-Gries has recall 1.0 at 2~KiB but a count error of 59\%, and the error only drops below 3\% at 16~KiB. This probably follows from how the algorithm works. Misra-Gries only ever undercounts, but it seems to undercount all heavy items by a similar amount, so their ranking survives. Space-Saving overestimates instead, and its counts were exact from 4~KiB on Opening. If an application needs the frequencies, and not just the names, it needs more memory than recall suggests.
 
 Third, the benefit disappears when the stream is very diverse and does not follow the top-heavy Zipf distribution. On WhiteElo the exact counter needs only 17.9~KiB and Misra-Gries needs 16~KiB, so there is essentially nothing to save. On Player, with 97k distinct items, the best methods need 256~KiB against 1.5~MiB for the exact counter, a gain of only six times. Misra-Gries at 64~KiB has a recall of just 0.7 and a count error of 83\%.
 
@@ -256,15 +264,15 @@ Figure~\ref{fig:throughput} shows items per second for the same runs. The rankin
 \label{fig:throughput}
 \end{figure*}
 
-Our hypotheses from Section~\ref{sec:bottlenecks} mostly hold. Misra-Gries runs at 5-10 million items/s, essentially the speed of the exact counter (6-9 million), and gets \emph{faster} with more memory because the decrement step is then rarely triggered. Reservoir sampling runs at about 4 million items/s regardless of budget. Space-Saving is 2-6 times slower than Misra-Gries and is the only method whose speed changes noticeably with the budget. On Opening it takes 2.4~s at 2~KiB and 1.05~s at 64~KiB. With a small table nearly every new item causes an eviction (a heap pop, and a push for the new entry), while a table that holds all distinct items never evicts. Count Sketch is by far the slowest at about 0.22-0.26 million items/s, flat in the budget, i.e.\ roughly 25 times slower than Misra-Gries. This confirms that its cost is the $O(d)$ hashing plus candidate-list maintenance, not the size of the table. The DataSketches Count-Min has the same structure (4 rows and a candidate list) but is about 3 times faster than our Count Sketch, which gives an idea of how much of our time goes into the interpreter and how much into the algorithm.
+Our hypotheses from Section~\ref{sec:bottlenecks} mostly hold. Misra-Gries runs at 5-10 million items/s, essentially the speed of the exact counter (6-9 million), and gets faster with more memory, probably because the decrement step is then rarely triggered. Reservoir sampling runs at about 4 million items/s regardless of budget. Space-Saving is 2-6 times slower than Misra-Gries, and together with Misra-Gries it is the only method whose speed changes noticeably with the budget. On Opening it takes between 1.05 and 2.4~s depending on the budget, and it is fastest when the table holds all distinct items (65~KiB and up), where no evictions are needed. In the other cases every new item may cost a heap pop and push, which is probably the reason for the slowdown. Count Sketch is by far the slowest at about 0.22-0.26 million items/s, flat in the budget, i.e.\ roughly 25 times slower than Misra-Gries. This is consistent with its cost being the $O(d)$ hashing plus candidate-list maintenance and not the size of the table. The DataSketches Count-Min has the same structure (4 rows and a candidate list) but is about 3-6 times faster than our Count Sketch, which gives an idea of how much of our time probably goes into the interpreter and how much into the algorithm.
 
-The largest speed difference is probably not between algorithms but between implementations. The \texttt{ds\_frequent} method is in the same range as Misra-Gries (about 5-10 million items/s), even though its algorithm does more work per purge, because the whole update runs in C++. The library \texttt{pp\_heavy\_hitters} (pyprobables), which we only ran on Opening, processes about 70 thousand items/s (49~s for the 3.4M-row stream), roughly 3 times slower than our Count Sketch. At 16~KiB it reached recall 1.0, so it is accurate, but the large time cost made it impractical for the larger columns and we dropped it from the other sweeps.
+The implementation matters as well as the algorithm, and the two are hard to separate here. The \texttt{ds\_frequent} method is in the same range as Misra-Gries (about 5-10 million items/s), probably because the whole update runs in C++. The library \texttt{pp\_heavy\_hitters} (pyprobables), which we only ran on Opening, processes about 70 thousand items/s (49~s for the 3.4M-row stream), roughly 3 times slower than our Count Sketch. At 16~KiB it reached recall 1.0, so it is accurate, but the large time cost made it impractical for the larger columns and we dropped it from the other sweeps.
 
 \subsection{Effect of Skew and Number of Distinct Items}
 The four columns show how much the stream matters. Opening and Event are strongly skewed with few distinct items (2.8k and 8.5k), and every method except Reservoir finds the top-10 at or below 16~KiB. WhiteElo is the opposite. It has only 1,144 distinct values, but the distribution is flat and its top-10 counts are close to each other, so a small error in an estimate can swap two items. That explains why recall on WhiteElo is a step from 0 to 1.0 between 4 and 16~KiB for the counter methods, and why \texttt{ds\_count\_min} stays at recall 0 even at 64~KiB. A top-10 query is simply not very meaningful on such a stream, and the practical conclusion is to use the exact counter. Finally, Player has the most distinct items (97k) and a long tail, which makes everything harder. The sketches' cells are shared with many more light items, and the counter-based methods can no longer give every heavy item its own counter. The needed memory seems to follow the number of distinct items more than the stream length (Section~\ref{sec:scalability}).
 
 \subsection{Actual versus Modeled Memory}
-The \texttt{tracemalloc} column in the result tables (full tables in the appendix) shows what Python actually allocated. For the pure-Python methods this is several times the logical budget. Misra-Gries and Count Sketch peak at roughly 3-6 times their budget (e.g.\ Misra-Gries at 1~MiB peaks at 5.5~MiB on Player), Space-Saving is much worse (2~MiB peaks at 61~MiB on Player, because every counter lives in a dictionary, a heap and boxed integers), while Reservoir sampling stays close to its budget. \texttt{tracemalloc} cannot see allocations made by C++ libraries, so DataSketches shows a constant 1.4~KiB. That number is not comparable and must not be read as the library using no memory. We therefore treat the byte budget as the memory of an ideal implementation, and \texttt{tracemalloc} as a measure of how far a straightforward Python implementation is from it.
+The \texttt{tracemalloc} column in the result tables (full tables in the appendix) shows what Python actually allocated. For the pure-Python methods this is several times the logical budget. Misra-Gries and Count Sketch peak at roughly 4-8 times their budget at budgets of 16~KiB and above (e.g.\ Misra-Gries at 1~MiB peaks at 5.5~MiB on Player), and much more at tiny budgets where the interpreter's fixed overhead dominates. Space-Saving is much worse (2~MiB peaks at 61~MiB on Player, probably because every counter lives in a dictionary, a heap and boxed integers), while Reservoir sampling stays close to its budget. \texttt{tracemalloc} cannot see allocations made by C++ libraries, so DataSketches shows an almost constant 1.4-1.6~KiB. That number is not comparable and must not be read as the library using no memory. We therefore treat the byte budget as the memory of an ideal implementation, and \texttt{tracemalloc} as a measure of how far a straightforward Python implementation is from it.
 
 \section{Scalability Analysis}
 \label{sec:scalability}
@@ -285,11 +293,12 @@ To see how the methods behave as the stream grows, we ran prefixes of the Player
 Taken together, runtime scales linearly, approximate memory is constant while exact memory grows with the distinct items, and the price of constant memory is a quality that slowly degrades with $N$ unless the budget is raised along with the number of heavy items.
 
 \section{Discussion and Limitations}
-\paragraph{Which method for which situation.} Under a strict memory budget on a skewed stream, Misra-Gries seems to be the best all-round choice in our data. It is simple, needs the least memory for the top-10 on all four columns, runs at the speed comparable to an exact counter, and is the only method that keeps recall 1.0 as $N$ grows at 256~KiB. Its weakness is count accuracy. It returns the right items but with counts that are too low, so it should be paired with a second pass or another estimator when frequencies matter. Space-Saving gives more accurate counts (exact once all heavy items have counters) but is 2-6 times slower in Python and has the largest real memory overhead. The sketches are 4-8 times less memory-efficient for top-10, so their usefulness is elsewhere: they answer point queries for \emph{any} item and support merging and deletions, none of which we tested. Reservoir sampling is cheap and trivially simple, but it is not suitable for top-$k$ with a small budget. When the exact counter fits in the budget (WhiteElo, or Player at 2~MiB), it is the best choice since it is faster, simpler and keeps exact count of frequencies.
+\label{sec:discussion}
+\paragraph{Which method for which situation.} Under a strict memory budget on a skewed stream, Misra-Gries seems to be the best all-round choice in our data. It is simple, needs the least or joint-least memory for the top-10 on all four columns, runs at a speed comparable to an exact counter, and in our runs is the only method that keeps recall 1.0 as $N$ grows at 256~KiB. Its weakness is count accuracy. It returns the right items but with counts that are too low, so it should be paired with a second pass or another estimator when frequencies matter. Space-Saving gives more accurate counts (exact on Opening from 4~KiB on) but is 2-6 times slower in Python and has the largest real memory overhead. The sketches are 4-8 times less memory-efficient for top-10, so their usefulness is elsewhere: they answer point queries for \emph{any} item and support merging and deletions, none of which we tested. Reservoir sampling is cheap and trivially simple, but it is not suitable for top-$k$ with a small budget. When the exact counter fits in the budget (WhiteElo, or Player at 2~MiB), it is the best choice since it is faster, simpler and keeps exact count of frequencies.
 
 \paragraph{Limitations.}
 \begin{itemize}
-\item \emph{Logical memory.} The budgets model an ideal implementation. Real Python memory is 3-30 times larger (Section~\ref{sec:results}), so the memory ranking might differ for a different language or data layout.
+\item \emph{Logical memory.} The budgets model an ideal implementation. Real Python memory is several times larger (Section~\ref{sec:results}), up to about 30 times for Space-Saving, so the memory ranking might differ for a different language or data layout.
 \item \emph{Scale.} The streams have 3.4M and 6.8M items, and the scalability study only reaches 6.8M (a single column, prefix scaling). The conclusions for much larger streams rely on the observed linear runtime and sublinear distinct-item growth.
 \item \emph{One machine, one dataset.} All timings are from one desktop with one run of each setting (three passes). A single stream type (chess games) was used, so the skew of the columns is a property of this dataset and not very general. So results could be considered as more of a specific case study, rather than general properties, though we expect it to hold true for similar datasets.
 \item \emph{Quality metric.} Recall@10 has a resolution of 0.1 and ignores order and counts. We report count accuracy next to it, but did not evaluate ranking quality (e.g.\ rank correlation) or $\varphi$-heavy-hitter thresholds.
@@ -301,14 +310,41 @@ Taken together, runtime scales linearly, approximate memory is constant while ex
 \paragraph{With more time} we would (i) repeat the scalability study on a second column and on a larger stream, (ii) add a compiled version of Count Sketch to separate algorithm from implementation cost, (iii) test a drifting stream, and (iv) widen the scope to test how different $k$ values affect the results, such as $k=3, 25, 100$
 
 \section{Conclusion}
-\todo{Answer RQ1-RQ4 in a few sentences each and give the practical recommendation.}
+\paragraph{RQ1.} Frequencies and frequent items can be estimated in one pass with fixed memory by keeping a few counters (Misra-Gries, Space-Saving), a hashed counter matrix (Count Sketch, Count-Min) or a uniform sample (reservoir sampling).
 
-\nocite{*} % TODO: remove once the entries are cited with \cite
+\paragraph{RQ2.} On the three smaller columns, the counter-based methods reach recall@10 $\ge 0.9$ with 2-16~KiB, the sketches need about 4-8 times more and reservoir sampling is not reliable at small budgets. Misra-Gries is also nearly as fast as exact counting, while Count Sketch is about 25 times slower in our Python implementation.
+
+\paragraph{RQ3.} The top-$k$ is harder the flatter the distribution is and the more distinct items there are. WhiteElo and Player needed the most memory, and the needed memory followed the number of distinct items more than the stream length.
+
+\paragraph{RQ4.} Runtime is linear in $N$ and the budget does not affect it much, except for Space-Saving. At a fixed budget, quality decreases slowly with $N$, except for Misra-Gries from 256~KiB. The implementation also mattered, since library versions were roughly three times faster or slower than ours, though we cannot separate this from the algorithm.
+
+In practice we recommend the exact counter when it fits in the budget, and otherwise Misra-Gries when the top-$k$ is the goal. Sketches are better suited when estimates for arbitrary items are needed.
+
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
 
 \appendix
 \section{Supplementary Material}
-\todo{Full result tables per column, extra figures (e.g., per-column quality plots), parameter values per budget, and the environment and library versions.}
-\\\todo{AI Declaration}
+Complete result tables per column and budget (recall, count error, time, \texttt{tracemalloc} memory), the configuration, and the code are available in the repository (\texttt{results/report.md}). Library versions are given in Section~\ref{sec:setup}.
+
+\subsection{Skew Analysis Plots}
+\twocolumn[{%
+  \centering
+  \includegraphics[width=0.8\textwidth]{column_panels.png}\par\medskip
+  \refstepcounter{figure}\label{fig:panels}%
+  {\textsf{\textbf{Figure~\thefigure:}} \textbf{Rank-frequency distribution of each stream column.}\par}
+  \bigskip
+}]
+
+\subsection{LLM Usage}
+As mentioned in the project guidelines, we have used LLMs extensively during the course of this project. We have used LLMs for the following purposes:
+\begin{itemize}
+    \item Debugging and troubleshooting our implementations of the stream algorithms and the experiment framework, including code design, bug fixes, performance improvements and a reproducible repository structure.
+    \item Assisting in the design of the experiments, such as the memory budget model, the quality metrics and the scalability study.
+    \item Analysis of intermediate results, providing insights into the behaviour of the methods and ideas for what to measure next.
+    \item Drafting parts of the report and reviewing the contents of the report to polish the reading flow and address errors in phrasing, spelling, grammar and correctness.
+\end{itemize}
+All the data in the report come from the result files produced by running the provided code, available in the repository.
+The work of the LLMs has been verified by us, and we acknowledge the responsibility of correctness for content produced by the LLMs.
+
 \end{document}
