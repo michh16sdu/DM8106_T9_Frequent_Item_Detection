@@ -1,5 +1,5 @@
 from pyspark.sql import SparkSession
-import ConvertToCompatible
+import DM8106_T9_Frequent_Item_Detection.deprecated.ConvertToCompatible as ConvertToCompatible
 
 def set_up():
 
